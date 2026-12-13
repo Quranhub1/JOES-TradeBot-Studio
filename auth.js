@@ -24,9 +24,9 @@
     const signup = mode === "signup";
     authTitle.textContent = reset ? "Reset password" : signup ? "Create your account" : "Sign in to TradeBot Studio";
     authSubmit.textContent = reset ? "Send reset link" : signup ? "Create account" : "Sign in";
-    passwordField.hidden = reset;
+    passwordField.closest("label").hidden = reset;
     passwordField.required = !reset;
-    nameField.hidden = !signup;
+    nameField.closest("label").hidden = !signup;
     nameField.required = signup;
     authModeButtons.forEach(button => button.classList.toggle("selected", button.dataset.authMode === mode));
     setMessage("");
