@@ -1,41 +1,50 @@
 import Stripe from "npm:stripe@^22";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const allowedOrigin = "https://quranhub1.github.io";
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin",
   "Content-Type": "application/json",
 };
 
-const json = (status: number, body: Record<string, unknown>, origin: string | null, allowedOrigin: string) =>
+const json = (status: number, body: Record<string, unknown>, origin: string | null) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, "Access-Control-Allow-Origin": origin === allowedOrigin ? allowedOrigin : "null" },
   });
 
 Deno.serve(async (req: Request) => {
+  const origin = req.headers.get("Origin");
+
+  // Browsers send preflight requests without the user's bearer token.
+  // Handle OPTIONS before checking environment configuration or authentication.
+  if (req.method === "OPTIONS") {
+    if (origin !== allowedOrigin) return new Response("Origin not allowed", { status: 403 });
+    return new Response(null, {
+      status: 204,
+      headers: { ...corsHeaders, "Access-Control-Allow-Origin": allowedOrigin },
+    });
+  }
+
   const appUrl = Deno.env.get("APP_BASE_URL")?.replace(/\/$/, "");
   const stripeKey = Deno.env.get("STRIPE_SECRET_KEY");
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   if (!appUrl || !stripeKey || !supabaseUrl || !anonKey) {
-    return json(503, { error: "Checkout is not configured." }, req.headers.get("Origin"), appUrl ? new URL(appUrl).origin : "");
+    return json(503, { error: "Checkout is not configured." }, origin);
   }
-  const allowedOrigin = new URL(appUrl).origin;
-  const origin = req.headers.get("Origin");
-  if (req.method === "OPTIONS") {
-    if (origin !== allowedOrigin) return new Response("Origin not allowed", { status: 403 });
-    return new Response("ok", { headers: { ...corsHeaders, "Access-Control-Allow-Origin": allowedOrigin } });
-  }
-  if (req.method !== "POST") return json(405, { error: "Method not allowed." }, origin, allowedOrigin);
-  if (origin !== allowedOrigin) return json(403, { error: "Origin not allowed." }, origin, allowedOrigin);
+  if (req.method !== "POST") return json(405, { error: "Method not allowed." }, origin);
+  if (origin !== allowedOrigin) return json(403, { error: "Origin not allowed." }, origin);
 
   const authHeader = req.headers.get("Authorization") || "";
   const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
-  if (!token) return json(401, { error: "Sign in before checkout." }, origin, allowedOrigin);
+  if (!token) return json(401, { error: "Sign in before checkout." }, origin);
 
   let payload: { planKey?: string; purchaseType?: string };
-  try { payload = await req.json(); } catch { return json(400, { error: "Invalid request body." }, origin, allowedOrigin); }
+  try { payload = await req.json(); } catch { return json(400, { error: "Invalid request body." }, origin); }
 
   const plans: Record<string, { monthly: string | undefined; lifetime: string | undefined }> = {
     starter: { monthly: Deno.env.get("STRIPE_PRICE_STARTER_MONTHLY"), lifetime: Deno.env.get("STRIPE_PRICE_STARTER_LIFETIME") },
@@ -45,10 +54,10 @@ Deno.serve(async (req: Request) => {
   const planKey = payload.planKey || "";
   const purchaseType = payload.purchaseType || "";
   if (!Object.hasOwn(plans, planKey) || !["monthly", "lifetime"].includes(purchaseType)) {
-    return json(400, { error: "Choose a valid plan and billing type." }, origin, allowedOrigin);
+    return json(400, { error: "Choose a valid plan and billing type." }, origin);
   }
   const priceId = plans[planKey][purchaseType as "monthly" | "lifetime"];
-  if (!priceId) return json(503, { error: "This plan is not configured for checkout yet." }, origin, allowedOrigin);
+  if (!priceId) return json(503, { error: "This plan is not configured for checkout yet." }, origin);
 
   const supabase = createClient(supabaseUrl, anonKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -56,7 +65,7 @@ Deno.serve(async (req: Request) => {
   });
   const { data: userResult, error: userError } = await supabase.auth.getUser(token);
   if (userError || !userResult.user?.id || !userResult.user.email) {
-    return json(401, { error: "Your session is invalid or your account has no email address." }, origin, allowedOrigin);
+    return json(401, { error: "Your session is invalid or your account has no email address." }, origin);
   }
 
   try {
@@ -72,7 +81,7 @@ Deno.serve(async (req: Request) => {
       : price.type === "one_time" && !price.recurring;
     if (!price.active || price.currency !== "usd" || price.unit_amount !== expectedAmounts[planKey][purchaseType as "monthly" | "lifetime"] || !recurringMatches) {
       console.error("Configured Stripe price does not match the published plan:", planKey, purchaseType, price.id);
-      return json(503, { error: "The configured price is not valid for this plan. Checkout has been paused." }, origin, allowedOrigin);
+      return json(503, { error: "The configured price is not valid for this plan. Checkout has been paused." }, origin);
     }
     const session = await stripe.checkout.sessions.create({
       mode: purchaseType === "monthly" ? "subscription" : "payment",
@@ -86,10 +95,10 @@ Deno.serve(async (req: Request) => {
       success_url: `${appUrl}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}?checkout=cancelled`,
     });
-    if (!session.url) return json(502, { error: "The payment provider did not return a checkout URL." }, origin, allowedOrigin);
-    return json(200, { url: session.url }, origin, allowedOrigin);
+    if (!session.url) return json(502, { error: "The payment provider did not return a checkout URL." }, origin);
+    return json(200, { url: session.url }, origin);
   } catch (error) {
     console.error("Stripe checkout creation failed:", error);
-    return json(502, { error: "Unable to start checkout. Try again later." }, origin, allowedOrigin);
+    return json(502, { error: "Unable to start checkout. Try again later." }, origin);
   }
 });
