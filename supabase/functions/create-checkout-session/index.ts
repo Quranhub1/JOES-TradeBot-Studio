@@ -61,6 +61,19 @@ Deno.serve(async (req: Request) => {
 
   try {
     const stripe = new Stripe(stripeKey);
+    const expectedAmounts: Record<string, Record<string, number>> = {
+      starter: { monthly: 1900, lifetime: 19900 },
+      professional: { monthly: 4900, lifetime: 49900 },
+      business: { monthly: 14900, lifetime: 149900 },
+    };
+    const price = await stripe.prices.retrieve(priceId);
+    const recurringMatches = purchaseType === "monthly"
+      ? price.recurring?.interval === "month" && price.recurring.interval_count === 1
+      : price.type === "one_time" && !price.recurring;
+    if (!price.active || price.currency !== "usd" || price.unit_amount !== expectedAmounts[planKey][purchaseType as "monthly" | "lifetime"] || !recurringMatches) {
+      console.error("Configured Stripe price does not match the published plan:", planKey, purchaseType, price.id);
+      return json(503, { error: "The configured price is not valid for this plan. Checkout has been paused." }, origin, allowedOrigin);
+    }
     const session = await stripe.checkout.sessions.create({
       mode: purchaseType === "monthly" ? "subscription" : "payment",
       line_items: [{ price: priceId, quantity: 1 }],
