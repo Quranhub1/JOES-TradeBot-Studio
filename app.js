@@ -70,9 +70,6 @@ async function syncCustomerData(user){
  renderLicenses();
  if(!user)return;
  const client=supabaseClient();if(!client)return;
- const profile={id:user.id,display_name:user.user_metadata?.display_name||user.email||null,updated_at:new Date().toISOString()};
- const profileResult=await client.from("profiles").upsert(profile,{onConflict:"id"});
- if(profileResult.error)console.warn("Profile sync failed:",profileResult.error.message);
  const [configs,licenses]=await Promise.all([
   client.from("bot_configs").select("id,name,strategy_key,market_symbol,timeframe,config").order("created_at",{ascending:false}),
   client.from("licenses").select("id,plan_key,purchase_type,status,starts_at,ends_at,created_at").order("created_at",{ascending:false})
