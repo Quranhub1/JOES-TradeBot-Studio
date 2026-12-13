@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -42,8 +42,8 @@ async def providers():
     return {"providers": provider_status()}
 
 
-@app.get("/v1/market/{provider}/{symbol:path}/ticker")
-async def market_ticker(provider: str, symbol: str):
+@app.get("/v1/market/{provider}/ticker")
+async def market_ticker(provider: str, symbol: str = Query(min_length=3, max_length=32)):
     if provider not in {"binance", "bybit"}:
         raise HTTPException(409, "This provider requires its dedicated gateway connector.")
     try:
