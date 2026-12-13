@@ -3,7 +3,6 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const stripeKey = Deno.env.get("STRIPE_SECRET_KEY") || "";
 const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET") || "";
-const stripe = new Stripe(stripeKey);
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
 const statusForStripe = (status: string) => {
@@ -31,6 +30,7 @@ Deno.serve(async (req: Request) => {
     return new Response("Invalid signature", { status: 400 });
   }
 
+  const stripe = new Stripe(stripeKey);
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -63,7 +63,10 @@ Deno.serve(async (req: Request) => {
         throw new Error("Checkout session is missing valid customer or product metadata.");
       }
       if (purchaseType === "lifetime" && session.payment_status !== "paid") {
-        throw new Error("Lifetime checkout completed without a paid payment status.");
+        // Delayed payment methods are granted only by checkout.session.async_payment_succeeded.
+        const { error: markPendingError } = await admin.from("billing_events").update({ processed_at: new Date().toISOString() }).eq("id", existing.id);
+        if (markPendingError) throw markPendingError;
+        return Response.json({ received: true, awaitingPayment: true });
       }
       let subscriptionId: string | null = null;
       let startsAt = iso(session.created);
