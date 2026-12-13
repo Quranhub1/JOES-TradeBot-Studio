@@ -33,6 +33,7 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ENGINE_API_URL: ${{ secrets.ENGINE_API_URL }}
         run: |
           set -euo pipefail
           test -n "$SUPABASE_URL" || { echo "Missing SUPABASE_URL repository secret"; exit 1; }
@@ -50,11 +51,12 @@ jobs:
           config = {
               "url": os.environ["SUPABASE_URL"],
               "anonKey": os.environ["SUPABASE_ANON_KEY"],
+              "engineApiUrl": os.environ.get("ENGINE_API_URL", "").rstrip("/"),
           }
           inline_tag = (
               "<script>window.JOES_SUPABASE_CONFIG = Object.freeze("
               + json.dumps(config, separators=(",", ":"))
-              + ");</script>"
+              + ");window.JOES_ENGINE_API_URL = window.JOES_SUPABASE_CONFIG.engineApiUrl;</script>"
           )
           if html.count(external_tag) != 1:
               raise SystemExit("Expected exactly one Supabase config script tag in index.html")
