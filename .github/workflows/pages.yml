@@ -39,18 +39,39 @@ jobs:
           test -n "$SUPABASE_ANON_KEY" || { echo "Missing SUPABASE_ANON_KEY repository secret"; exit 1; }
           mkdir -p dist
           cp index.html styles.css app.js auth.js dist/
-          cat > dist/supabase-config.js <<EOF
-          window.JOES_SUPABASE_CONFIG = Object.freeze({
-            url: "$SUPABASE_URL",
-            anonKey: "$SUPABASE_ANON_KEY"
-          });
-          EOF
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          page = Path("dist/index.html")
+          html = page.read_text()
+          external_tag = '<script src="supabase-config.js"></script>'
+          config = {
+              "url": os.environ["SUPABASE_URL"],
+              "anonKey": os.environ["SUPABASE_ANON_KEY"],
+          }
+          inline_tag = (
+              "<script>window.JOES_SUPABASE_CONFIG = Object.freeze("
+              + json.dumps(config, separators=(",", ":"))
+              + ");</script>"
+          )
+          if html.count(external_tag) != 1:
+              raise SystemExit("Expected exactly one Supabase config script tag in index.html")
+          html = html.replace(external_tag, inline_tag)
+          if "supabase-config.js" in html:
+              raise SystemExit("External Supabase config reference remains in built HTML")
+          page.write_text(html)
+          PY
           touch dist/.nojekyll
 
-      - name: Validate JavaScript syntax
+      - name: Validate JavaScript syntax and Supabase config injection
         run: |
+          set -euo pipefail
           node --check dist/app.js
           node --check dist/auth.js
+          grep -q 'window.JOES_SUPABASE_CONFIG = Object.freeze' dist/index.html
+          ! grep -q 'supabase-config.js' dist/index.html
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
