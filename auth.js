@@ -8,6 +8,7 @@
   const authMessage = document.querySelector("#auth-message");
   const authModeButtons = document.querySelectorAll("[data-auth-mode]");
   const passwordField = document.querySelector("#auth-password");
+  const emailField = document.querySelector("#auth-email");
   const nameField = document.querySelector("#auth-name");
   const signOutButton = document.querySelector("#sign-out");
   let mode = "signin";
@@ -22,13 +23,20 @@
     mode = nextMode;
     const reset = mode === "reset";
     const signup = mode === "signup";
-    authTitle.textContent = reset ? "Reset password" : signup ? "Create your account" : "Sign in to TradeBot Studio";
-    authSubmit.textContent = reset ? "Send reset link" : signup ? "Create account" : "Sign in";
+    const update = mode === "update";
+    authTitle.textContent = update ? "Choose a new password" : reset ? "Reset password" : signup ? "Create your account" : "Sign in to TradeBot Studio";
+    authSubmit.textContent = update ? "Update password" : reset ? "Send reset link" : signup ? "Create account" : "Sign in";
+    emailField.closest("label").hidden = update;
+    emailField.required = !update;
     passwordField.closest("label").hidden = reset;
     passwordField.required = !reset;
+    passwordField.autocomplete = signup || update ? "new-password" : "current-password";
     nameField.closest("label").hidden = !signup;
     nameField.required = signup;
-    authModeButtons.forEach(button => button.classList.toggle("selected", button.dataset.authMode === mode));
+    authModeButtons.forEach(button => {
+      button.hidden = update;
+      button.classList.toggle("selected", button.dataset.authMode === mode);
+    });
     setMessage("");
   };
 
@@ -90,6 +98,12 @@
           redirectTo: window.location.origin + window.location.pathname
         });
         if (!result.error) setMessage("If the address is registered, a password reset email will arrive shortly.");
+      } else if (mode === "update") {
+        result = await client.auth.updateUser({ password });
+        if (!result.error) {
+          setMessage("Password updated successfully.");
+          authModal.hidden = true;
+        }
       } else {
         result = await client.auth.signInWithPassword({ email, password });
         if (!result.error) {
@@ -112,7 +126,11 @@
     if (error) setMessage(error.message, true);
   });
 
-  client.auth.onAuthStateChange((_event, session) => {
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "PASSWORD_RECOVERY") {
+      setMode("update");
+      authModal.hidden = false;
+    }
     const user = session?.user || null;
     updateAccount(user);
     window.dispatchEvent(new CustomEvent("joes-auth-state", { detail: { user } }));
