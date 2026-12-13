@@ -30,6 +30,20 @@ The static frontend includes email/password registration, sign-in, password rese
 - A lifetime licence must define the covered product/version. Hosting, market data, maintenance and support terms must be explicit.
 - Never trust a checkout success redirect as proof of payment.
 
-## Not yet implemented
+## Stripe billing implementation scaffold
 
-Checkout, payment webhooks, server-side licence provisioning and live trading are not enabled. Keep all exchange/broker credentials and payment-provider secret keys server-side.
+The repository contains `create-checkout-session` and `stripe-webhook` Edge Functions plus `supabase/config.toml`:
+- Checkout requires a verified Supabase JWT and derives the customer ID from that token. The browser sends only the selected plan and billing interval; Stripe Price IDs are resolved from server-side secrets.
+- Webhook authentication is disabled at the platform JWT layer because Stripe does not send Supabase JWTs. The function verifies the raw body with `Stripe-Signature` using Stripe's asynchronous Web Crypto verifier.
+- The webhook validates the checkout session's actual Price ID, payment mode, customer metadata and quantity before granting a licence.
+- Billing event IDs are unique; licence rows have unique Stripe checkout-session and subscription identifiers so retries can safely upsert.
+- Only the service-role-backed webhook writes licence, billing-event and audit rows. Browser clients remain read-only for licences and have no access to billing_events or audit_events.
+
+Set these Supabase Edge Function secrets before deployment:
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `APP_BASE_URL`, and all six `STRIPE_PRICE_<PLAN>_<MONTHLY|LIFETIME>` values. Never put these values in GitHub Pages variables, frontend JavaScript, or committed files.
+
+Deploy `create-checkout-session` with JWT verification enabled and `stripe-webhook` with JWT verification disabled. Configure Stripe to send checkout completion, async payment success, subscription updated/deleted, invoice paid and invoice payment failed events to the webhook URL. Run test-mode payment and webhook tests before switching to live mode.
+
+## Not yet production-ready
+
+The scaffold is not deployed or configured yet, so checkout and payment processing remain unavailable. Live trading is not enabled. Keep all exchange/broker credentials and payment-provider secret keys server-side.
