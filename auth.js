@@ -49,6 +49,7 @@
   client = window.supabase.createClient(config.url, config.anonKey, {
     auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true }
   });
+  window.JOES_SUPABASE_CLIENT = client;
 
   accountButton.addEventListener("click", () => {
     setMode("signin");
@@ -111,7 +112,11 @@
     if (error) setMessage(error.message, true);
   });
 
-  client.auth.onAuthStateChange((_event, session) => updateAccount(session?.user || null));
+  client.auth.onAuthStateChange((_event, session) => {
+    const user = session?.user || null;
+    updateAccount(user);
+    window.dispatchEvent(new CustomEvent("joes-auth-state", { detail: { user } }));
+  });
   client.auth.getSession().then(({ data, error }) => {
     if (error) setMessage(error.message, true);
     updateAccount(data?.session?.user || null);
