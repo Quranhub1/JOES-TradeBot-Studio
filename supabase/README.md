@@ -1,6 +1,6 @@
 # Supabase foundation
 
-This folder contains the first production-backend schema foundation for JOES TradeBot Studio.
+This folder contains the database and security foundation for JOES TradeBot Studio.
 
 ## Included
 
@@ -10,22 +10,26 @@ This folder contains the first production-backend schema foundation for JOES Tra
 - Private payment webhook idempotency records.
 - Internal audit events.
 
-## Configure a Supabase project
+## Project and configuration
 
 1. The dedicated project `JOES-TradeBot-Studio` is active in Singapore (`kzhkqidhtybxupmdrvfk`).
-2. The initial migration `migrations/20261213000100_tradebot_accounts_and_licensing.sql` has been applied. The five expected public tables are present and RLS is enabled on each.
-3. Configure Supabase Auth Site URL and Redirect URLs for the deployed GitHub Pages address and local development. Enable email/password sign-in and configure production SMTP before inviting customers.
-4. The GitHub Pages workflow injects the project URL and publishable/anon key at build time. A publishable key is designed for browser use; never put a secret/service-role key in frontend code.
-5. Verify RLS policies using at least two test accounts. Confirm one customer cannot read or modify another customer's profile, configurations or licences.
+2. Migration `migrations/20261213000100_tradebot_accounts_and_licensing.sql` is applied. The five expected public tables have RLS enabled.
+3. GitHub Pages builds the static app and injects `SUPABASE_URL` and `SUPABASE_ANON_KEY` from repository Actions secrets. The frontend key must be a publishable/legacy anon key only; never expose a service-role/secret key.
+4. Configure Supabase Auth Site URL and Redirect URLs for the deployed GitHub Pages URL and local development. Enable email/password auth and configure production SMTP.
+5. Test confirmation, sign-in, reset and sign-out. Verify two separate customer accounts cannot read or mutate each other's profiles, bot configurations or licences.
+
+## Current frontend integration
+
+The static frontend includes email/password registration, sign-in, password reset and sign-out. Customer profiles are upserted into `profiles`; paper configurations are loaded from and written to `bot_configs` with the authenticated `user_id`. Existing browser-local configurations can be imported after sign-in. Some risk settings remain browser-local. End-to-end account and cross-user isolation tests still need to be performed before onboarding customers.
 
 ## Licence and billing rules
 
 - Browser clients may read their own licence records, but cannot create, activate, extend, cancel or refund licences.
-- A trusted payment webhook must verify the provider signature, deduplicate provider event IDs, validate the product/price mapping, and update licence state server-side.
+- A trusted server-side payment webhook must verify provider signatures, deduplicate provider event IDs, validate product/price mappings, and update licence state.
 - Do not grant browser roles access to `billing_events` or `audit_events`.
-- Treat a lifetime licence as a one-time entitlement to a defined product/version. Hosting, market data, maintenance and support terms must be explicit.
-- Never trust a success redirect from checkout as proof of payment.
+- A lifetime licence must define the covered product/version. Hosting, market data, maintenance and support terms must be explicit.
+- Never trust a checkout success redirect as proof of payment.
 
-## Current boundary
+## Not yet implemented
 
-The database schema is deployed. The static frontend now includes a Supabase Auth interface for email/password registration, sign-in, password reset and sign-out. Complete the Auth URL/SMTP configuration and test the flow before customer onboarding. Bot configurations are still stored in browser localStorage and are not yet synchronized to `public.bot_configs`. Checkout, server-side licence issuance and live trading are not enabled. Keep all exchange/broker secrets and payment-provider secret keys server-side.
+Checkout, payment webhooks, server-side licence provisioning and live trading are not enabled. Keep all exchange/broker credentials and payment-provider secret keys server-side.
