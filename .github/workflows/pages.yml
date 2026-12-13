@@ -52,6 +52,16 @@ jobs:
           node --check dist/app.js
           node --check dist/auth.js
 
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check --no-lock supabase/functions/create-checkout-session/index.ts
+          deno check --no-lock supabase/functions/stripe-webhook/index.ts
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

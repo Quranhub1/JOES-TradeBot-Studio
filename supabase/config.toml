@@ -1,0 +1,7 @@
+# Edge Function authentication configuration.
+# Checkout requires a Supabase user JWT; Stripe signs webhook requests itself.
+[functions.create-checkout-session]
+verify_jwt = true
+
+[functions.stripe-webhook]
+verify_jwt = false
