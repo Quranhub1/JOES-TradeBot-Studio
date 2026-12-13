@@ -13,6 +13,15 @@ const statusForStripe = (status: string) => {
   return "pending";
 };
 const iso = (seconds?: number | null) => seconds ? new Date(seconds * 1000).toISOString() : null;
+const periodBounds = (subscription: Stripe.Subscription) => {
+  const items = subscription.items?.data || [];
+  const starts = items.map(item => item.current_period_start).filter((value): value is number => typeof value === "number");
+  const ends = items.map(item => item.current_period_end).filter((value): value is number => typeof value === "number");
+  return {
+    start: starts.length ? Math.min(...starts) : null,
+    end: ends.length ? Math.max(...ends) : null,
+  };
+};
 
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
@@ -86,8 +95,9 @@ Deno.serve(async (req: Request) => {
         subscriptionId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id || null;
         if (!subscriptionId) throw new Error("Subscription checkout has no subscription identifier.");
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
-        startsAt = iso(subscription.current_period_start) || startsAt;
-        endsAt = iso(subscription.current_period_end);
+        const period = periodBounds(subscription);
+        startsAt = iso(period.start) || startsAt;
+        endsAt = iso(period.end);
         licenseStatus = statusForStripe(subscription.status);
       }
       const conflictTarget = subscriptionId ? "provider_subscription_id" : "provider_checkout_session_id";
@@ -112,10 +122,11 @@ Deno.serve(async (req: Request) => {
       });
     } else if (event.type === "customer.subscription.updated" || event.type === "customer.subscription.deleted") {
       const subscription = event.data.object as Stripe.Subscription;
+      const period = periodBounds(subscription);
       const { error } = await admin.from("licenses").update({
         status: event.type === "customer.subscription.deleted" ? "canceled" : statusForStripe(subscription.status),
-        starts_at: iso(subscription.current_period_start),
-        ends_at: iso(subscription.current_period_end),
+        starts_at: iso(period.start),
+        ends_at: iso(period.end),
         updated_at: new Date().toISOString(),
       }).eq("provider_subscription_id", subscription.id);
       if (error) throw error;
@@ -126,9 +137,10 @@ Deno.serve(async (req: Request) => {
       const subscriptionId = typeof sub === "string" ? sub : sub?.id;
       if (subscriptionId) {
         const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+        const period = periodBounds(subscription);
         const { error } = await admin.from("licenses").update({
           status: event.type === "invoice.paid" ? statusForStripe(subscription.status) : "past_due",
-          ends_at: iso(subscription.current_period_end),
+          ends_at: iso(period.end),
           updated_at: new Date().toISOString(),
         }).eq("provider_subscription_id", subscriptionId);
         if (error) throw error;
