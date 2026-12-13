@@ -11,6 +11,7 @@
   const emailField = document.querySelector("#auth-email");
   const nameField = document.querySelector("#auth-name");
   const signOutButton = document.querySelector("#sign-out");
+  const googleButton = document.querySelector("#google-sign-in");
   let mode = "signin";
   let client = null;
 
@@ -33,6 +34,7 @@
     passwordField.autocomplete = signup || update ? "new-password" : "current-password";
     nameField.closest("label").hidden = !signup;
     nameField.required = signup;
+    googleButton.hidden = update;
     authModeButtons.forEach(button => {
       button.hidden = update;
       button.classList.toggle("selected", button.dataset.authMode === mode);
@@ -68,6 +70,21 @@
     if (event.target === authModal) authModal.hidden = true;
   });
   authModeButtons.forEach(button => button.addEventListener("click", () => setMode(button.dataset.authMode)));
+
+  googleButton.addEventListener("click", async () => {
+    googleButton.disabled = true;
+    setMessage("Redirecting to Google…");
+    try {
+      const { error } = await client.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) throw error;
+    } catch (error) {
+      setMessage(error.message || "Google sign-in could not be started.", true);
+      googleButton.disabled = false;
+    }
+  });
 
   authForm.addEventListener("submit", async event => {
     event.preventDefault();
