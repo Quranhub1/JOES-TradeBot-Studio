@@ -20,7 +20,7 @@ This folder contains the database and security foundation for JOES TradeBot Stud
 
 ## Current frontend integration
 
-The static frontend includes email/password registration, sign-in, password reset and sign-out. Customer profiles are upserted into `profiles`; paper configurations are loaded from and written to `bot_configs` with the authenticated `user_id`. New guest configurations are stored separately from signed-in customer data. Signed-in configurations are kept in memory and loaded from the user's RLS-protected rows. Legacy local configurations are not automatically imported because their original owner cannot be established safely. Some risk settings remain browser-local. End-to-end account and cross-user isolation tests still need to be performed before onboarding customers.
+The static frontend includes email/password registration, sign-in, password reset and sign-out, plus a read-only customer licence list using the existing `licenses` SELECT grant and RLS policy. Customer profiles are upserted into `profiles`; paper configurations are loaded from and written to `bot_configs` with the authenticated `user_id`. New guest configurations are stored separately from signed-in customer data. Signed-in configurations are kept in memory and loaded from the user's RLS-protected rows. Legacy local configurations are not automatically imported because their original owner cannot be established safely. Some risk settings remain browser-local. End-to-end account and cross-user isolation tests still need to be performed before onboarding customers.
 
 ## Licence and billing rules
 
