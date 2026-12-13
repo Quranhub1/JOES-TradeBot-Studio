@@ -8,6 +8,7 @@
   const authMessage = document.querySelector("#auth-message");
   const authModeButtons = document.querySelectorAll("[data-auth-mode]");
   const passwordField = document.querySelector("#auth-password");
+  const emailField = document.querySelector("#auth-email");
   const nameField = document.querySelector("#auth-name");
   const signOutButton = document.querySelector("#sign-out");
   let mode = "signin";
@@ -25,6 +26,8 @@
     const update = mode === "update";
     authTitle.textContent = update ? "Choose a new password" : reset ? "Reset password" : signup ? "Create your account" : "Sign in to TradeBot Studio";
     authSubmit.textContent = update ? "Update password" : reset ? "Send reset link" : signup ? "Create account" : "Sign in";
+    emailField.closest("label").hidden = update;
+    emailField.required = !update;
     passwordField.closest("label").hidden = reset;
     passwordField.required = !reset;
     passwordField.autocomplete = signup || update ? "new-password" : "current-password";
