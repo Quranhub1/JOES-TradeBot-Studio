@@ -20,6 +20,7 @@ Deno.serve(async (req: Request) => {
     console.error("Stripe webhook environment is incomplete.");
     return new Response("Webhook is not configured", { status: 503 });
   }
+  const stripe = new Stripe(stripeKey);
   const signature = req.headers.get("stripe-signature") || "";
   const rawBody = await req.text();
   let event: Stripe.Event;
@@ -30,7 +31,6 @@ Deno.serve(async (req: Request) => {
     return new Response("Invalid signature", { status: 400 });
   }
 
-  const stripe = new Stripe(stripeKey);
   const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
