@@ -47,7 +47,7 @@ jobs:
 
           page = Path("dist/index.html")
           html = page.read_text()
-          external_tag = '<script src="supabase-config.js"></script>'
+          injection_marker = "<!-- JOES_SUPABASE_CONFIG_INJECTION -->"
           config = {
               "url": os.environ["SUPABASE_URL"],
               "anonKey": os.environ["SUPABASE_ANON_KEY"],
@@ -58,9 +58,9 @@ jobs:
               + json.dumps(config, separators=(",", ":"))
               + ");window.JOES_ENGINE_API_URL = window.JOES_SUPABASE_CONFIG.engineApiUrl;</script>"
           )
-          if html.count(external_tag) != 1:
-              raise SystemExit("Expected exactly one Supabase config script tag in index.html")
-          html = html.replace(external_tag, inline_tag)
+          if html.count(injection_marker) != 1:
+              raise SystemExit("Expected exactly one Supabase config injection marker in index.html")
+          html = html.replace(injection_marker, inline_tag)
           if "supabase-config.js" in html:
               raise SystemExit("External Supabase config reference remains in built HTML")
           page.write_text(html)
