@@ -13,7 +13,7 @@ This folder contains the database and security foundation for JOES TradeBot Stud
 ## Project and configuration
 
 1. The dedicated project `JOES-TradeBot-Studio` is active in Singapore (`kzhkqidhtybxupmdrvfk`).
-2. Migrations `20261213000100_tradebot_accounts_and_licensing.sql` and `20261213124345_tighten_client_table_grants.sql` are applied. All five public tables have RLS enabled. Direct client grants are least-privilege: profiles select/insert/update, bot_configs CRUD, licenses select-only, and no client access to billing_events or audit_events.
+2. Migrations `20261213000100_tradebot_accounts_and_licensing.sql`, `20261213124345_tighten_client_table_grants.sql` and `20261213125804_stripe_license_idempotency.sql` are applied. All five public tables have RLS enabled. Direct client grants are least-privilege: profiles select/insert/update, bot_configs CRUD, licenses select-only, and no client access to billing_events or audit_events.
 3. GitHub Pages builds the static app and injects `SUPABASE_URL` and `SUPABASE_ANON_KEY` from repository Actions secrets. The frontend key must be a publishable/legacy anon key only; never expose a service-role/secret key.
 4. Configure Supabase Auth Site URL and Redirect URLs for the deployed GitHub Pages URL and local development. Enable email/password auth and configure production SMTP.
 5. Test confirmation, sign-in, reset and sign-out. Verify two separate customer accounts cannot read or mutate each other's profiles, bot configurations or licences.
