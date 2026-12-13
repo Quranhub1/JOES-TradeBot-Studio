@@ -49,6 +49,13 @@
     document.querySelector("#account-email").textContent = user?.email || "No account signed in";
   };
 
+  // Keep the sign-in / create-account mode switch responsive even if Supabase's
+  // runtime configuration is temporarily unavailable.
+  authModal.addEventListener("click", event => {
+    const button = event.target.closest("[data-auth-mode]");
+    if (button && authModal.contains(button)) setMode(button.dataset.authMode);
+  });
+
   if (!config?.url || !config?.anonKey || !window.supabase?.createClient) {
     accountButton.disabled = true;
     accountButton.textContent = "Account setup pending";
@@ -69,7 +76,6 @@
   authModal.addEventListener("click", event => {
     if (event.target === authModal) authModal.hidden = true;
   });
-  authModeButtons.forEach(button => button.addEventListener("click", () => setMode(button.dataset.authMode)));
 
   googleButton.addEventListener("click", async () => {
     googleButton.disabled = true;
