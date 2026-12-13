@@ -35,12 +35,13 @@ The `supabase/` directory now contains an initial PostgreSQL schema for customer
 
 See [Supabase setup and security notes](supabase/README.md) and [the initial schema migration](supabase/migrations/20261213000100_tradebot_accounts_and_licensing.sql).
 
-Important: the schema is committed as code but has **not** been applied to a database. The connected Supabase projects were inactive when this foundation was prepared. Customer authentication, payment processing and licence provisioning are not active.
+The migration has been applied to the active Supabase project `JOES-TradeBot-Studio` (`kzhkqidhtybxupmdrvfk`, Singapore). All five tables are present with Row Level Security enabled. The frontend customer sign-in, registration and password-reset interface is being added; payment processing, server-side licence provisioning and bot-configuration sync are not active yet.
 
 ## Production work required before launch
 
-1. Connect a dedicated, active Supabase project; apply and test the migration with separate customer accounts.
-2. Implement customer authentication, account recovery and protected application views.
+1. Configure Supabase Auth Site URL and Redirect URLs for the deployed GitHub Pages address; enable email/password sign-in and production SMTP.
+2. Test registration, email confirmation, sign-in, password reset and sign-out with separate customer accounts.
+3. Implement protected application views and sync user-owned paper bot configurations to Supabase.
 3. Implement server-side checkout sessions and verified, idempotent payment webhooks for monthly and lifetime purchases.
 4. Enforce licence entitlements server-side; browser clients must never be able to create or activate licences.
 5. Build secure bot distribution/update mechanisms and admin operations.

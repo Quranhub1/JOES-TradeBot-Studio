@@ -12,10 +12,10 @@ This folder contains the first production-backend schema foundation for JOES Tra
 
 ## Configure a Supabase project
 
-1. Use a dedicated Supabase project for TradeBot Studio. Do not point this app at an unrelated project.
-2. Apply `migrations/20261213000100_tradebot_accounts_and_licensing.sql` in the Supabase SQL editor or through your reviewed migration workflow.
-3. Configure Supabase Auth email confirmation, password policy, redirect URLs and SMTP before inviting customers.
-4. Copy the project URL and publishable key into the hosting platform's public frontend configuration. A publishable key is designed for browser use; never put a secret/service-role key in frontend code.
+1. The dedicated project `JOES-TradeBot-Studio` is active in Singapore (`kzhkqidhtybxupmdrvfk`).
+2. The initial migration `migrations/20261213000100_tradebot_accounts_and_licensing.sql` has been applied. The five expected public tables are present and RLS is enabled on each.
+3. Configure Supabase Auth Site URL and Redirect URLs for the deployed GitHub Pages address and local development. Enable email/password sign-in and configure production SMTP before inviting customers.
+4. The GitHub Pages workflow injects the project URL and publishable/anon key at build time. A publishable key is designed for browser use; never put a secret/service-role key in frontend code.
 5. Verify RLS policies using at least two test accounts. Confirm one customer cannot read or modify another customer's profile, configurations or licences.
 
 ## Licence and billing rules
@@ -28,6 +28,4 @@ This folder contains the first production-backend schema foundation for JOES Tra
 
 ## Current boundary
 
-This is a schema foundation only. It is not connected to a Supabase project, and it does not enable customer login, checkout, licence issuance or live trading yet. The available Supabase projects on the connected account were inactive when this work was prepared, so no database was changed.
-
-The existing static frontend remains in demo mode until a dedicated active project and its public configuration are supplied. Keep all exchange/broker secrets and payment-provider secret keys server-side.
+The database schema is deployed. The static frontend now includes a Supabase Auth interface for email/password registration, sign-in, password reset and sign-out. Complete the Auth URL/SMTP configuration and test the flow before customer onboarding. Bot configurations are still stored in browser localStorage and are not yet synchronized to `public.bot_configs`. Checkout, server-side licence issuance and live trading are not enabled. Keep all exchange/broker secrets and payment-provider secret keys server-side.
