@@ -29,22 +29,30 @@ Visit `http://localhost:8080`.
 
 The current prices are proposed launch prices in USD. Checkout buttons are intentionally placeholders: no payments are collected and no customer entitlements are issued.
 
+## Backend foundation
+
+The `supabase/` directory now contains an initial PostgreSQL schema for customer profiles, user-owned paper bot configurations, server-managed monthly/lifetime licences, private billing webhook idempotency records and internal audit events.
+
+See [Supabase setup and security notes](supabase/README.md) and [the initial schema migration](supabase/migrations/20261213000100_tradebot_accounts_and_licensing.sql).
+
+Important: the schema is committed as code but has **not** been applied to a database. The connected Supabase projects were inactive when this foundation was prepared. Customer authentication, payment processing and licence provisioning are not active.
+
 ## Production work required before launch
 
-1. Authentication, customer accounts and role-based administration.
-2. PostgreSQL data model for users, licences, bot configurations, billing events and audit records.
-3. Payment provider integration for recurring subscriptions, one-time purchases, verified webhooks, cancellations and refunds.
-4. Server-side licence enforcement and secure bot distribution/update mechanisms.
-5. Broker/exchange adapter service with encrypted server-side API-key storage. Never expose exchange secrets in browser code or local storage.
-6. Paper-trading engine, market data ingestion, backtesting with fees/slippage, monitoring and alerts.
-7. Live execution only after explicit opt-in, risk limits, kill switch, idempotent order handling, audit logging, security review and applicable legal/compliance review.
+1. Connect a dedicated, active Supabase project; apply and test the migration with separate customer accounts.
+2. Implement customer authentication, account recovery and protected application views.
+3. Implement server-side checkout sessions and verified, idempotent payment webhooks for monthly and lifetime purchases.
+4. Enforce licence entitlements server-side; browser clients must never be able to create or activate licences.
+5. Build secure bot distribution/update mechanisms and admin operations.
+6. Add a paper-trading engine, market data ingestion, backtesting with fees/slippage, monitoring and alerts.
+7. Broker/exchange adapter service with encrypted server-side API-key storage. Never expose exchange secrets in browser code or local storage.
+8. Live execution only after explicit opt-in, risk limits, kill switch, idempotent order handling, audit logging, security review and applicable legal/compliance review.
 
 ## Suggested production architecture
 
 - Frontend: Next.js or React.
-- API and identity: authenticated server-side API with role-based access.
-- Database: PostgreSQL.
-- Billing: Stripe or equivalent, with verified webhooks.
+- Identity and database: Supabase Auth and PostgreSQL with Row Level Security.
+- Billing: Stripe or equivalent, with server-verified webhooks.
 - Execution: isolated worker services and broker-specific adapters.
 - Secrets: managed secret storage; credentials never stored in client-side bundles.
 - Observability: structured logs, metrics, alerts and immutable execution audit trail.
