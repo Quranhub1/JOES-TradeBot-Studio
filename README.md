@@ -14,7 +14,8 @@ Serve this directory with a static web server (for example, `python3 -m http.ser
 - Guest paper configurations remain browser-local and are not automatically imported into customer accounts.
 - Paper-only mode is enforced by the database schema.
 - Risk controls and some workspace preferences remain browser-local prototypes.
-- Proposed monthly and lifetime pricing presentation (Starter $19/$199, Professional $49/$499, Business $149/$1,499; USD).\n- Read-only customer licence dashboard backed by Supabase Row Level Security.
+- Proposed monthly and lifetime pricing presentation (Starter $19/$199, Professional $49/$499, Business $149/$1,499; USD).
+- Read-only customer licence dashboard backed by Supabase Row Level Security.
 
 ## Commercial model
 
