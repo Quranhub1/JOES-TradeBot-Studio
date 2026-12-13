@@ -1,6 +1,64 @@
 const bots=[{id:"trend",name:"Trend Following",level:"BEGINNER",symbol:"↗",description:"Rule-based trend signals with configurable moving-average periods."},{id:"mean",name:"Mean Reversion",level:"INTERMEDIATE",symbol:"⌁",description:"Identifies potential price deviations around a statistical baseline."},{id:"breakout",name:"Breakout Monitor",level:"ADVANCED",symbol:"⟁",description:"Monitors defined price ranges and flags potential breakout conditions."}];
 let selectedBot=null,billing="monthly",currentUserId=null,customerDeployments=[],customerLicenses=[],syncGeneration=0;const $=s=>document.querySelector(s);
 const supabaseClient=()=>window.JOES_SUPABASE_CLIENT||null;
+
+const engineBase=(window.JOES_ENGINE_API_URL||"").replace(/\/$/,"");
+function setEngineMessage(message){const node=$("#market-result");if(node)node.textContent=message;}
+function renderProviderStatus(items){
+ const root=$("#provider-status");if(!root)return;root.replaceChildren();
+ for(const item of items){
+  const card=document.createElement("article");card.className="provider-card";
+  const name=document.createElement("b");name.textContent=item.name;
+  const market=document.createElement("span");market.textContent="Market data: "+item.market_data.replaceAll("_"," ");
+  const account=document.createElement("span");account.textContent="Account: "+item.account_access.replaceAll("_"," ");
+  const orders=document.createElement("span");orders.textContent="Orders: "+item.order_execution;
+  const note=document.createElement("small");note.textContent=item.requirement;
+  card.append(name,market,account,orders,note);root.append(card);
+ }
+}
+async function loadEngineStatus(){
+ const state=$("#engine-state"),detail=$("#engine-detail"),root=$("#provider-status");
+ if(!engineBase){if(state)state.textContent="Not deployed";if(detail)detail.textContent="Set the ENGINE_API_URL GitHub Actions secret after deploying the engine service.";if(root)root.innerHTML='<div class="notice">No engine endpoint is configured. No connection is being simulated.</div>';return;}
+ if(state)state.textContent="Connecting…";
+ try{
+  const health=await fetch(engineBase+"/health",{headers:{Accept:"application/json"}});
+  if(!health.ok)throw new Error("Engine health check returned HTTP "+health.status);
+  const data=await health.json();
+  const response=await fetch(engineBase+"/v1/providers",{headers:{Accept:"application/json"}});
+  if(!response.ok)throw new Error("Provider status returned HTTP "+response.status);
+  const providers=await response.json();
+  if(state)state.textContent="Connected";
+  if(detail)detail.textContent=data.service+" · API reachable · order execution "+data.execution;
+  renderProviderStatus(providers.providers||[]);
+ }catch(error){if(state)state.textContent="Connection failed";if(detail)detail.textContent=error.message;if(root)root.innerHTML='<div class="notice">Engine status could not be retrieved. Check the service URL and availability.</div>';}
+}
+async function requestMarketData(){
+ const provider=$("#market-provider").value,symbol=$("#market-symbol").value.trim(),result=$("#market-result");
+ if(!symbol){setEngineMessage("Enter a market symbol.");return;}
+ if(!engineBase){setEngineMessage("Engine is not deployed or configured. No market data has been fabricated.");return;}
+ result.textContent="Requesting ticker from "+provider+"…";
+ try{
+  const query=new URLSearchParams({symbol});
+  const response=await fetch(engineBase+"/v1/market/"+encodeURIComponent(provider)+"/ticker?"+query.toString(),{headers:{Accept:"application/json"}});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"Market-data request failed.");
+  result.textContent=JSON.stringify(data,null,2);
+ }catch(error){result.textContent="Market-data request failed: "+error.message;}
+}
+async function evaluateLiveStrategy(){
+ const provider=$("#market-provider").value,symbol=$("#market-symbol").value.trim(),timeframe=$("#market-timeframe").value,result=$("#market-result");
+ if(!symbol){setEngineMessage("Enter a market symbol.");return;}
+ if(!engineBase){setEngineMessage("Engine is not deployed or configured. No signal has been fabricated.");return;}
+ result.textContent="Fetching real exchange candles and evaluating SMA 20/50…";
+ try{
+  const response=await fetch(engineBase+"/v1/strategies/sma-crossover/evaluate",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({provider,symbol,timeframe,fast_period:20,slow_period:50})});
+  const data=await response.json();if(!response.ok)throw new Error(data.detail||"Strategy evaluation failed.");
+  result.textContent=JSON.stringify(data,null,2);
+ }catch(error){result.textContent="Strategy evaluation failed: "+error.message;}
+}
+$("#refresh-engine")?.addEventListener("click",loadEngineStatus);
+$("#load-market")?.addEventListener("click",requestMarketData);
+$("#evaluate-strategy")?.addEventListener("click",evaluateLiveStrategy);
+
 const GUEST_DEPLOYMENTS_KEY="joes-guest-deployments";
 function readGuestDeployments(){try{return JSON.parse(localStorage.getItem(GUEST_DEPLOYMENTS_KEY)||"[]");}catch{return [];}}
 function saveGuestDeployments(list){localStorage.setItem(GUEST_DEPLOYMENTS_KEY,JSON.stringify(list));}
