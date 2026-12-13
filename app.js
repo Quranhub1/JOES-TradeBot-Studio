@@ -9,8 +9,13 @@ async function syncCustomerData(user){
  const profile={id:user.id,display_name:user.user_metadata?.display_name||user.email||null,updated_at:new Date().toISOString()};
  const profileResult=await client.from("profiles").upsert(profile,{onConflict:"id"});
  if(profileResult.error)console.warn("Profile sync failed:",profileResult.error.message);
- const {data,error}=await client.from("bot_configs").select("id,name,strategy_key,market_symbol,timeframe,config").order("created_at",{ascending:false});
+ let {data,error}=await client.from("bot_configs").select("id,name,strategy_key,market_symbol,timeframe,config").order("created_at",{ascending:false});
  if(error){console.error("Could not load customer configurations:",error.message);alert("Your account is signed in, but configurations could not be loaded. Check the connection and try again.");return;}
+ const localRows=JSON.parse(localStorage.getItem("joes-deployments")||"[]");
+ const unlinked=localRows.filter(row=>Number.isFinite(Number(row.id))&&Number(row.id)>0);
+ if(unlinked.length){const imports=unlinked.filter(row=>({ "Trend Following":"trend","Mean Reversion":"mean","Breakout Monitor":"breakout" })[row.bot]).map(row=>({name:row.bot,strategy_key:row.strategy||({ "Trend Following":"trend","Mean Reversion":"mean","Breakout Monitor":"breakout" })[row.bot],market_symbol:String(row.symbol||"BTC/USDT").slice(0,32),timeframe:["5m","15m","1h","4h","1d"].includes(row.timeframe)?row.timeframe:"15m",config:{balance:Number(row.balance)||10000}}));
+  if(imports.length){const imported=await client.from("bot_configs").insert(imports);if(imported.error)console.warn("Existing local configurations were not imported:",imported.error.message);else{const refreshed=await client.from("bot_configs").select("id,name,strategy_key,market_symbol,timeframe,config").order("created_at",{ascending:false});if(!refreshed.error)data=refreshed.data;}}
+ }
  const rows=(data||[]).map(row=>({id:row.id,bot:row.name,symbol:row.market_symbol,timeframe:row.timeframe,balance:Number(row.config?.balance)||10000,strategy:row.strategy_key}));
  saveLocalDeployments(rows);deployments();
 }
