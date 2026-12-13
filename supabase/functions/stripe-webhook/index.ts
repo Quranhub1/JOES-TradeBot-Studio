@@ -54,13 +54,23 @@ Deno.serve(async (req: Request) => {
 
   try {
     if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
-      const session = event.data.object as Stripe.Checkout.Session;
+      const eventSession = event.data.object as Stripe.Checkout.Session;
+      const session = await stripe.checkout.sessions.retrieve(eventSession.id, { expand: ["line_items.data.price"] });
       const metadata = session.metadata || {};
       const userId = metadata.user_id || session.client_reference_id;
       const planKey = metadata.plan_key;
       const purchaseType = metadata.purchase_type;
-      if (!userId || !["starter", "professional", "business"].includes(planKey || "") || !["monthly", "lifetime"].includes(purchaseType || "")) {
+      if (!userId || (session.client_reference_id && session.client_reference_id !== userId) || !["starter", "professional", "business"].includes(planKey || "") || !["monthly", "lifetime"].includes(purchaseType || "")) {
         throw new Error("Checkout session is missing valid customer or product metadata.");
+      }
+      const priceEnvKey = `STRIPE_PRICE_${planKey!.toUpperCase()}_${purchaseType!.toUpperCase()}`;
+      const expectedPriceId = Deno.env.get(priceEnvKey);
+      const lineItems = session.line_items?.data || [];
+      const firstPrice = lineItems[0]?.price;
+      const actualPriceId = typeof firstPrice === "string" ? firstPrice : firstPrice?.id;
+      const expectedMode = purchaseType === "monthly" ? "subscription" : "payment";
+      if (!expectedPriceId || session.mode !== expectedMode || lineItems.length !== 1 || lineItems[0].quantity !== 1 || actualPriceId !== expectedPriceId) {
+        throw new Error("Checkout session price or payment mode does not match the configured product mapping.");
       }
       if (purchaseType === "lifetime" && session.payment_status !== "paid") {
         // Delayed payment methods are granted only by checkout.session.async_payment_succeeded.
@@ -115,8 +125,10 @@ Deno.serve(async (req: Request) => {
       const sub = invoiceAny.subscription || invoiceAny.parent?.subscription_details?.subscription;
       const subscriptionId = typeof sub === "string" ? sub : sub?.id;
       if (subscriptionId) {
+        const subscription = await stripe.subscriptions.retrieve(subscriptionId);
         const { error } = await admin.from("licenses").update({
-          status: event.type === "invoice.paid" ? "active" : "past_due",
+          status: event.type === "invoice.paid" ? statusForStripe(subscription.status) : "past_due",
+          ends_at: iso(subscription.current_period_end),
           updated_at: new Date().toISOString(),
         }).eq("provider_subscription_id", subscriptionId);
         if (error) throw error;
