@@ -38,20 +38,34 @@ jobs:
           set -euo pipefail
           test -n "$SUPABASE_URL" || { echo "Missing SUPABASE_URL repository secret"; exit 1; }
           test -n "$SUPABASE_ANON_KEY" || { echo "Missing SUPABASE_ANON_KEY repository secret"; exit 1; }
+          test -n "$ENGINE_API_URL" || { echo "Missing ENGINE_API_URL repository secret; configure it in Repository secrets."; exit 1; }
           mkdir -p dist
           cp index.html styles.css app.js auth.js dist/
           python3 - <<'PY'
           import json
           import os
           from pathlib import Path
+          from urllib.parse import urlparse
 
           page = Path("dist/index.html")
           html = page.read_text()
           injection_marker = "<!-- JOES_SUPABASE_CONFIG_INJECTION -->"
+          engine_api_url = os.environ["ENGINE_API_URL"].strip().rstrip("/")
+          parsed_engine_url = urlparse(engine_api_url)
+          if (
+              parsed_engine_url.scheme != "https"
+              or not parsed_engine_url.hostname
+              or parsed_engine_url.username
+              or parsed_engine_url.password
+              or parsed_engine_url.query
+              or parsed_engine_url.fragment
+          ):
+              raise SystemExit("ENGINE_API_URL must be a valid HTTPS base URL without credentials, query, or fragment")
+
           config = {
               "url": os.environ["SUPABASE_URL"],
               "anonKey": os.environ["SUPABASE_ANON_KEY"],
-              "engineApiUrl": os.environ.get("ENGINE_API_URL", "").rstrip("/"),
+              "engineApiUrl": engine_api_url,
           }
           inline_tag = (
               "<script>window.JOES_SUPABASE_CONFIG = Object.freeze("
