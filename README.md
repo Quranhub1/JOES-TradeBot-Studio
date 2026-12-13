@@ -34,7 +34,7 @@ Before customer onboarding, configure Supabase Auth Site URL and Redirect URLs f
 - Trading engine, live market data, backtesting or broker/exchange execution.
 - Team administration, bot distribution/update infrastructure or production monitoring.
 
-Plan selection remains informational. The app does not collect payments or activate licences. Existing licence records are displayed read-only from the authenticated customer account. Do not enable live trading until a separately reviewed execution service, encrypted server-side credentials, risk limits, kill switch, audit trail and applicable legal/compliance controls are in place.
+Until the Edge Functions are deployed and configured, checkout remains unavailable. When configured, checkout is created server-side and licence activation is driven only by signed Stripe webhook events; a browser success redirect is never treated as proof of payment. Existing licence records are displayed read-only from the authenticated customer account. Do not enable live trading until a separately reviewed execution service, encrypted server-side credentials, risk limits, kill switch, audit trail and applicable legal/compliance controls are in place.
 
 ## Suggested production architecture
 
@@ -47,3 +47,22 @@ Plan selection remains informational. The app does not collect payments or activ
 ## Disclaimer
 
 Trading involves risk, including loss of capital. Simulated or backtested results do not guarantee future results. This prototype does not execute live trades.
+
+
+## Stripe billing setup (not yet live)
+
+The repository includes two Supabase Edge Functions:
+- `create-checkout-session`: requires a valid Supabase user JWT, accepts only a plan key and billing type, and chooses the Stripe Price ID from server-side environment variables.
+- `stripe-webhook`: verifies the raw request body with Stripe's signature, validates the session's actual Price ID and payment mode against the configured mapping, records event IDs for retry safety, and updates server-managed licence rows.
+
+Before deployment, configure these Supabase Edge Function secrets:
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY` (webhook only; never expose in the browser)
+- `APP_BASE_URL=https://quranhub1.github.io/JOES-TradeBot-Studio`
+- `STRIPE_PRICE_STARTER_MONTHLY`, `STRIPE_PRICE_STARTER_LIFETIME`
+- `STRIPE_PRICE_PROFESSIONAL_MONTHLY`, `STRIPE_PRICE_PROFESSIONAL_LIFETIME`
+- `STRIPE_PRICE_BUSINESS_MONTHLY`, `STRIPE_PRICE_BUSINESS_LIFETIME`
+
+Apply the Stripe idempotency migration, deploy the functions, then register the deployed `stripe-webhook` URL in Stripe for checkout completion, async payment success, subscription updated/deleted, invoice paid and invoice payment failed events. Test only in Stripe test mode first. Do not configure live-mode keys until test events and account-isolation checks pass. Lifetime licence terms (covered version, hosting, market data, maintenance and support) must be finalized before sales.
