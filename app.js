@@ -1,5 +1,5 @@
 const bots=[{id:"trend",name:"Trend Following",level:"BEGINNER",symbol:"↗",description:"Rule-based trend signals with configurable moving-average periods."},{id:"mean",name:"Mean Reversion",level:"INTERMEDIATE",symbol:"⌁",description:"Identifies potential price deviations around a statistical baseline."},{id:"breakout",name:"Breakout Monitor",level:"ADVANCED",symbol:"⟁",description:"Monitors defined price ranges and flags potential breakout conditions."}];
-let selectedBot=null,billing="monthly",currentUserId=null,customerDeployments=[],syncGeneration=0;const $=s=>document.querySelector(s);
+let selectedBot=null,billing="monthly",currentUserId=null,customerDeployments=[],customerLicenses=[],syncGeneration=0;const $=s=>document.querySelector(s);
 const supabaseClient=()=>window.JOES_SUPABASE_CLIENT||null;
 const GUEST_DEPLOYMENTS_KEY="joes-guest-deployments";
 function readGuestDeployments(){try{return JSON.parse(localStorage.getItem(GUEST_DEPLOYMENTS_KEY)||"[]");}catch{return [];}}
@@ -8,17 +8,24 @@ async function syncCustomerData(user){
  const generation=++syncGeneration;
  currentUserId=user?.id||null;
  customerDeployments=[];
+ customerLicenses=[];
  deployments();
+ renderLicenses();
  if(!user)return;
  const client=supabaseClient();if(!client)return;
  const profile={id:user.id,display_name:user.user_metadata?.display_name||user.email||null,updated_at:new Date().toISOString()};
  const profileResult=await client.from("profiles").upsert(profile,{onConflict:"id"});
  if(profileResult.error)console.warn("Profile sync failed:",profileResult.error.message);
- const {data,error}=await client.from("bot_configs").select("id,name,strategy_key,market_symbol,timeframe,config").order("created_at",{ascending:false});
+ const [configs,licenses]=await Promise.all([
+  client.from("bot_configs").select("id,name,strategy_key,market_symbol,timeframe,config").order("created_at",{ascending:false}),
+  client.from("licenses").select("id,plan_key,purchase_type,status,starts_at,ends_at,created_at").order("created_at",{ascending:false})
+ ]);
  if(generation!==syncGeneration||currentUserId!==user.id)return;
- if(error){console.error("Could not load customer configurations:",error.message);$("#deployment-list").innerHTML='<div class="notice">Your account is signed in, but configurations could not be loaded. Retry after checking the connection.</div>';return;}
- customerDeployments=(data||[]).map(row=>({id:row.id,bot:row.name,symbol:row.market_symbol,timeframe:row.timeframe,balance:Number(row.config?.balance)||10000,strategy:row.strategy_key}));
- deployments();
+ if(configs.error){console.error("Could not load customer configurations:",configs.error.message);$("#deployment-list").innerHTML='<div class="notice">Your account is signed in, but configurations could not be loaded. Retry after checking the connection.</div>';}
+ else customerDeployments=(configs.data||[]).map(row=>({id:row.id,bot:row.name,symbol:row.market_symbol,timeframe:row.timeframe,balance:Number(row.config?.balance)||10000,strategy:row.strategy_key}));
+ if(licenses.error){console.error("Could not load customer licences:",licenses.error.message);$("#license-list").innerHTML='<div class="notice">Licence records could not be loaded. Refresh after checking your connection.</div>';}
+ else customerLicenses=licenses.data||[];
+ deployments();renderLicenses();
 }
 window.addEventListener("joes-auth-state",event=>{const user=event.detail?.user||null;syncCustomerData(user).catch(error=>console.error("Account data sync failed:",error));});
 function card(b){return `<article class="bot-card"><div class="bot-icon">${b.symbol}</div><span class="tag">${b.level}</span><h3>${b.name}</h3><p>${b.description}</p><div class="card-meta"><span>Paper configuration</span><button class="text-button" data-config="${b.id}">Configure ↗</button></div></article>`}
@@ -28,6 +35,7 @@ document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",(
 function openConfig(id){selectedBot=bots.find(b=>b.id===id);$("#modal-title").textContent=selectedBot.name;$("#modal-description").textContent=selectedBot.description;$("#modal").hidden=false}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-config]");if(b)openConfig(b.dataset.config)});
 $("#modal-close").addEventListener("click",()=>$("#modal").hidden=true);$("#modal").addEventListener("click",e=>{if(e.target.id==="modal")$("#modal").hidden=true});
+function renderLicenses(){const root=$("#license-list");if(!root)return;if(!currentUserId){root.innerHTML='<div class="notice">Sign in to view licences assigned to your account.</div>';return;}if(!customerLicenses.length){root.innerHTML='<div class="notice">No licences are assigned to this account yet. Checkout is not enabled, so plans cannot currently be purchased here.</div>';return;}root.innerHTML=customerLicenses.map(item=>{const plan=({starter:"Starter",professional:"Professional",business:"Business"})[item.plan_key]||"Unknown plan";const status=({active:"Active",pending:"Pending",past_due:"Payment overdue",canceled:"Canceled",expired:"Expired",refunded:"Refunded"})[item.status]||"Unknown";const end=item.ends_at?new Date(item.ends_at).toLocaleDateString():"No scheduled expiry";return `<article class="license-row"><div><b>${plan} · ${item.purchase_type==="lifetime"?"Lifetime":"Monthly"}</b><small>Licence ${String(item.id).slice(0,8)} · ${end}</small></div><span class="license-status" data-status="${item.status}">${status}</span></article>`}).join("")}}
 function deployments(){const list=currentUserId?customerDeployments:readGuestDeployments();$("#deployment-list").innerHTML=list.length?list.map(d=>`<article class="stats" style="margin:12px 0;display:flex;justify-content:space-between"><div><b>${d.bot}</b><small>${d.symbol} · ${d.timeframe} · Paper balance $ ${Number(d.balance).toLocaleString()}</small></div><button class="text-button" data-remove="${d.id}">Remove</button></article>`).join(""):'<div class="notice">No paper configurations yet. Visit the bot marketplace to configure a strategy.</div>'}
 $("#create-deployment").addEventListener("click",async()=>{const symbol=$("#symbol").value.trim().toUpperCase(),balance=Number($("#balance").value);if(!symbol||balance<100||balance>1000000){alert("Enter a symbol and a paper balance between $100 and $1,000,000.");return}const timeframe=$("#timeframe").value;const addToList=id=>{const row={id,bot:selectedBot.name,symbol,timeframe,balance,strategy:selectedBot.id};if(currentUserId)customerDeployments=[row,...customerDeployments];else saveGuestDeployments([...readGuestDeployments(),row]);$("#modal").hidden=true;deployments();showView("deployments")};if(currentUserId){const ownerId=currentUserId,client=supabaseClient();if(!client){alert("Account connection is unavailable. Sign in again.");return;}const {data,error}=await client.from("bot_configs").insert({user_id:ownerId,name:selectedBot.name,strategy_key:selectedBot.id,market_symbol:symbol,timeframe,config:{balance}}).select("id").single();if(error){alert("Could not save this configuration to your account: "+error.message);return;}if(currentUserId!==ownerId)return;addToList(data.id);}else{addToList(Date.now())}});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-remove]");if(!b)return;const id=b.dataset.remove;if(currentUserId){const ownerId=currentUserId,client=supabaseClient();const {error}=await client.from("bot_configs").delete().eq("id",id).eq("user_id",ownerId);if(error){alert("Could not remove this configuration: "+error.message);return;}if(currentUserId!==ownerId)return;customerDeployments=customerDeployments.filter(row=>String(row.id)!==id);}else{saveGuestDeployments(readGuestDeployments().filter(row=>String(row.id)!==id));}deployments()});
@@ -37,4 +45,4 @@ document.querySelectorAll("[data-billing]").forEach(b=>b.addEventListener("click
 $("#pricing-grid").addEventListener("click",e=>{const b=e.target.closest("[data-plan]");if(b)alert("Selected "+b.dataset.plan+" ("+billing+"). Checkout is not active. Connect a payment provider before accepting payments.")});
 $("#risk-slider").addEventListener("input",e=>$("#risk-value").textContent=Number(e.target.value).toFixed(2));
 $("#save-risk").addEventListener("click",()=>{const s={risk:Number($("#risk-slider").value),drawdown:Number($("#drawdown").value),positions:Number($("#positions").value)};if(s.drawdown<1||s.drawdown>20||s.positions<1||s.positions>10){$("#risk-status").textContent="Enter drawdown 1–20% and positions 1–10.";return}localStorage.setItem("joes-risk-settings",JSON.stringify(s));$("#risk-status").textContent="Paper settings saved in this browser."});
-pricing();deployments();
+pricing();deployments();renderLicenses();

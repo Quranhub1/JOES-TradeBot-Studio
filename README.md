@@ -11,10 +11,11 @@ Serve this directory with a static web server (for example, `python3 -m http.ser
 - Three catalogue entries: trend following, mean reversion and breakout monitoring.
 - Supabase email/password registration, sign-in, password reset and sign-out UI.
 - Customer profile synchronization and user-owned paper bot configuration CRUD through Supabase.
-- Existing browser-local paper configurations can be imported after sign-in.
+- Guest paper configurations remain browser-local and are not automatically imported into customer accounts.
 - Paper-only mode is enforced by the database schema.
 - Risk controls and some workspace preferences remain browser-local prototypes.
-- Monthly and lifetime pricing presentation (Starter $19/$199, Professional $49/$499, Business $149/$1,499; USD).
+- Proposed monthly and lifetime pricing presentation (Starter $19/$199, Professional $49/$499, Business $149/$1,499; USD).
+- Read-only customer licence dashboard backed by Supabase Row Level Security.
 
 ## Commercial model
 
@@ -33,7 +34,7 @@ Before customer onboarding, configure Supabase Auth Site URL and Redirect URLs f
 - Trading engine, live market data, backtesting or broker/exchange execution.
 - Team administration, bot distribution/update infrastructure or production monitoring.
 
-Checkout buttons are placeholders. The app does not collect payments, activate licences or place real-money orders. Do not enable live trading until a separately reviewed execution service, encrypted server-side credentials, risk limits, kill switch, audit trail and applicable legal/compliance controls are in place.
+Plan selection remains informational. The app does not collect payments or activate licences. Existing licence records are displayed read-only from the authenticated customer account. Do not enable live trading until a separately reviewed execution service, encrypted server-side credentials, risk limits, kill switch, audit trail and applicable legal/compliance controls are in place.
 
 ## Suggested production architecture
 

@@ -47,6 +47,11 @@ jobs:
           EOF
           touch dist/.nojekyll
 
+      - name: Validate JavaScript syntax
+        run: |
+          node --check dist/app.js
+          node --check dist/auth.js
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
