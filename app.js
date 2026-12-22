@@ -92,6 +92,7 @@ async function syncCustomerData(user){
  customerLicenses=[];
  deployments();
  renderLicenses();
+ await refreshPaperAccount();
  if(!user)return;
  const client=supabaseClient();if(!client)return;
  const [configs,licenses]=await Promise.all([
