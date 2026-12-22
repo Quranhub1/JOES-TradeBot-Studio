@@ -220,7 +220,7 @@ async def open_paper_position(account_id: str, request: PaperOpenPositionRequest
     except paper.PaperServiceError as exc:
         _paper_error(exc)
     except ValueError as exc:
-        raise HTTPException(400, 'Invalid paper account or client order identifier.') from exc
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.post('/v1/paper/accounts/{account_id}/positions/{position_id}/close')
@@ -242,7 +242,7 @@ async def close_paper_position(account_id: str, position_id: str, authorization:
     except paper.PaperServiceError as exc:
         _paper_error(exc)
     except ValueError as exc:
-        raise HTTPException(400, 'Invalid paper account or position identifier.') from exc
+        raise HTTPException(400, str(exc)) from exc
 
 
 
