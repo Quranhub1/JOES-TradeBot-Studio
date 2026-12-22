@@ -21,6 +21,7 @@ Apply supabase/migrations/20261222120000_paper_trading.sql to the TradeBot Studi
 - SUPABASE_URL
 - SUPABASE_ANON_KEY (the project's publishable key)
 - SUPABASE_SERVICE_ROLE_KEY (server-only secret; never expose it to GitHub Pages or browser code)
+- EXCHANGE_CREDENTIALS_ENCRYPTION_KEY (Fernet key used to encrypt exchange API credentials at rest; generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`; store only in the Render engine environment)
 
 The engine validates each user's Supabase access token against Auth and uses the server-only service role to access the paper tables. The paper tables have RLS enabled and no direct anon/authenticated grants. The service role is only used server-side.
 
@@ -36,6 +37,9 @@ The engine validates each user's Supabase access token against Auth and uses the
 - GET /v1/paper/accounts/{account_id}
 - POST /v1/paper/accounts/{account_id}/positions
 - POST /v1/paper/accounts/{account_id}/positions/{position_id}/close
+- GET /v1/exchanges (authenticated; lists connected exchange names and sandbox state)
+- POST /v1/exchanges/{binance|bybit}/connect (authenticated; stores encrypted testnet credentials)
+- POST /v1/exchanges/{binance|bybit}/test (authenticated; tests credentials against exchange testnet only)
 - POST /v1/orders (locked; HTTP 423)
 
 ## Run locally
@@ -52,6 +56,8 @@ uvicorn app.main:app --reload --port 8000
 
 Paper trading is a simulation, not a guarantee of executable prices or trading performance. Public exchange data may be delayed, incomplete, rate-limited or include a candle that has not closed. Position sizing is constrained by a mandatory stop-loss risk calculation and account-level limits; paper results do not prove a strategy is profitable.
 
-Do not put exchange API credentials in the browser, Git, logs, query strings, or this service's public environment. Private broker account access and live execution remain unavailable until per-customer credentials are encrypted and scoped, each adapter is validated, and execution safeguards are independently reviewed.
+Do not put exchange API credentials in the browser, Git, logs, query strings, or this service's public environment. Binance and Bybit testnet credentials can now be stored encrypted at rest in the private `exchange_credentials` table. Apply `supabase/migrations/20261222150000_exchange_credentials.sql` before using the exchange-connection endpoints. The encryption key must be configured on Render before credentials can be saved. Credential test calls are forced to exchange sandbox mode; no live orders are submitted.
+
+Private live execution remains unavailable until sandbox order placement, cancellation, idempotency, reconciliation, server-enforced risk controls, emergency stops, and explicit per-user live authorization are implemented and tested.
 
 Live order execution remains unavailable until each adapter has authenticated account access, instrument precision and trading-rule validation, idempotent order submission, reconciliation, kill-switch handling, and independently enforced account risk limits.
