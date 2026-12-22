@@ -1,5 +1,5 @@
 const bots=[{id:"trend",name:"Trend Following",level:"BEGINNER",symbol:"↗",description:"Rule-based trend signals with configurable moving-average periods."},{id:"mean",name:"Mean Reversion",level:"INTERMEDIATE",symbol:"⌁",description:"Identifies potential price deviations around a statistical baseline."},{id:"breakout",name:"Breakout Monitor",level:"ADVANCED",symbol:"⟁",description:"Monitors defined price ranges and flags potential breakout conditions."}];
-let selectedBot=null,billing="monthly",currentUserId=null,customerDeployments=[],customerLicenses=[],syncGeneration=0;const $=s=>document.querySelector(s);
+let selectedBot=null,billing="monthly",currentUserId=null,customerDeployments=[],customerLicenses=[],syncGeneration=0,paperAccountId=null;const $=s=>document.querySelector(s);
 const supabaseClient=()=>window.JOES_SUPABASE_CLIENT||null;
 
 const engineBase=(window.JOES_ENGINE_API_URL||"").replace(/\/$/,"");
@@ -65,6 +65,69 @@ $("#refresh-engine")?.addEventListener("click",loadEngineStatus);
 $("#load-market")?.addEventListener("click",requestMarketData);
 $("#evaluate-strategy")?.addEventListener("click",evaluateLiveStrategy);
 
+
+async function paperApi(path,options={}){
+ const client=supabaseClient();if(!client)throw new Error("Account connection is unavailable. Sign in again.");
+ const {data,error}=await client.auth.getSession();if(error)throw error;
+ const token=data?.session?.access_token;if(!token)throw new Error("Sign in before using paper trading.");
+ const response=await fetch(engineBase+path,{...options,headers:{"Content-Type":"application/json","Accept":"application/json","Authorization":"Bearer "+token,...(options.headers||{})}});
+ const payload=await response.json().catch(()=>({}));if(!response.ok)throw new Error(payload.detail||"Paper trading request failed.");return payload;
+}
+function paperMessage(message,isError=false){const node=$("#paper-status");if(node){node.textContent=message;node.dataset.error=isError?"true":"false";}}
+function renderPaperPositions(positions){
+ const root=$("#paper-positions");if(!root)return;root.replaceChildren();
+ if(!positions?.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="No paper positions yet.";root.append(empty);return;}
+ for(const position of positions){
+  const card=document.createElement("article");card.className="paper-position";
+  const heading=document.createElement("div");heading.className="paper-position-heading";
+  const symbol=document.createElement("b");symbol.textContent=position.symbol+" · "+position.provider.toUpperCase();
+  const status=document.createElement("span");status.className="license-status";status.textContent=position.status==="open"?"OPEN":"CLOSED";
+  heading.append(symbol,status);card.append(heading);
+  const details=document.createElement("p");
+  details.textContent="Qty "+Number(position.quantity).toLocaleString(undefined,{maximumFractionDigits:8})+" · Entry $"+Number(position.entry_price).toFixed(4)+" · Stop $"+Number(position.stop_loss).toFixed(4)+(position.take_profit?" · Target $"+Number(position.take_profit).toFixed(4):"");
+  card.append(details);
+  if(position.status==="closed"){
+   const pnl=document.createElement("p");pnl.textContent="Realized P/L: "+(Number(position.realized_pnl)>=0?"+":"")+"$"+Number(position.realized_pnl).toFixed(2);card.append(pnl);
+  }else{
+   const close=document.createElement("button");close.type="button";close.className="text-button";close.textContent="Close at market";close.dataset.paperClose=position.id;card.append(close);
+  }
+  root.append(card);
+ }
+}
+async function refreshPaperAccount(){
+ const summary=$("#paper-account-summary"),create=$("#paper-create-form"),controls=$("#paper-trade-form");
+ if(!currentUserId){paperAccountId=null;if(summary)summary.textContent="Sign in to create a private paper account.";if(create)create.hidden=true;if(controls)controls.hidden=true;renderPaperPositions([]);return;}
+ if(!engineBase){paperMessage("Trading engine URL is not configured.",true);return;}
+ try{
+  const accounts=await paperApi("/v1/paper/accounts");
+  if(!accounts.length){paperAccountId=null;if(summary)summary.textContent="No paper account exists yet. Create one to start a simulation.";if(create)create.hidden=false;if(controls)controls.hidden=true;renderPaperPositions([]);return;}
+  paperAccountId=accounts[0].id;if(create)create.hidden=true;if(controls)controls.hidden=false;
+  const data=await paperApi("/v1/paper/accounts/"+encodeURIComponent(paperAccountId));
+  const account=data.account;
+  if(summary)summary.textContent=account.name+" · Cash $"+Number(account.cash_balance).toFixed(2)+" · Starting balance $"+Number(account.starting_balance).toFixed(2)+" · Risk "+Number(account.max_risk_pct).toFixed(2)+"% / trade · Daily drawdown "+Number(account.max_daily_drawdown_pct).toFixed(2)+"% · Max positions "+account.max_open_positions;
+  renderPaperPositions(data.positions||[]);paperMessage("Paper account synced. Quotes and fills use the selected public exchange ticker; no real orders are sent.");
+ }catch(error){paperMessage(error.message,true);}
+}
+$("#paper-create-form")?.addEventListener("submit",async event=>{
+ event.preventDefault();const button=$("#paper-create-button");button.disabled=true;paperMessage("Creating paper account…");
+ try{await paperApi("/v1/paper/accounts",{method:"POST",body:JSON.stringify({name:$("#paper-account-name").value.trim()||"Paper account",starting_balance:Number($("#paper-starting-balance").value)})});await refreshPaperAccount();}
+ catch(error){paperMessage(error.message,true);}finally{button.disabled=false;}
+});
+$("#paper-trade-form")?.addEventListener("submit",async event=>{
+ event.preventDefault();if(!paperAccountId){paperMessage("Create or load a paper account first.",true);return;}
+ const button=$("#paper-open-button");button.disabled=true;paperMessage("Fetching current market price and checking risk limits…");
+ try{
+  await paperApi("/v1/paper/accounts/"+encodeURIComponent(paperAccountId)+"/positions",{method:"POST",body:JSON.stringify({provider:$("#paper-provider").value,symbol:$("#paper-symbol").value.trim().toUpperCase(),quantity:Number($("#paper-quantity").value),stop_loss:Number($("#paper-stop").value),take_profit:$("#paper-take").value?Number($("#paper-take").value):null,client_order_id:crypto.randomUUID()})});
+  await refreshPaperAccount();
+ }catch(error){paperMessage(error.message,true);}finally{button.disabled=false;}
+});
+$("#paper-positions")?.addEventListener("click",async event=>{
+ const button=event.target.closest("[data-paper-close]");if(!button||!paperAccountId)return;button.disabled=true;paperMessage("Fetching current market price and closing simulated position…");
+ try{await paperApi("/v1/paper/accounts/"+encodeURIComponent(paperAccountId)+"/positions/"+encodeURIComponent(button.dataset.paperClose)+"/close",{method:"POST",body:"{}"});await refreshPaperAccount();}
+ catch(error){paperMessage(error.message,true);button.disabled=false;}
+});
+$("#refresh-paper")?.addEventListener("click",refreshPaperAccount);
+
 function readGuestDeployments(){return [];}
 function saveGuestDeployments(){/* Guest strategy persistence is intentionally disabled. */}
 async function syncCustomerData(user){
@@ -90,7 +153,7 @@ async function syncCustomerData(user){
 window.addEventListener("joes-auth-state",event=>{const user=event.detail?.user||null;syncCustomerData(user).catch(error=>console.error("Account data sync failed:",error));});
 function card(b){return `<article class="bot-card"><div class="bot-icon">${b.symbol}</div><span class="tag">${b.level}</span><h3>${b.name}</h3><p>${b.description}</p><div class="card-meta"><span>Saved configuration</span><button class="text-button" data-config="${b.id}">Configure ↗</button></div></article>`}
 $("#featured").innerHTML=bots.map(card).join("");$("#market-grid").innerHTML=bots.map(card).join("");
-function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));$("#page-title").textContent=({overview:"Overview",bots:"Bot marketplace",deployments:"My deployments",risk:"Risk controls",billing:"Plans & billing",settings:"Settings"})[name];window.scrollTo(0,0)}
+function showView(name){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===name));$("#page-title").textContent=({overview:"Overview",bots:"Bot marketplace",deployments:"My deployments",paper:"Paper trading",risk:"Risk controls",billing:"Plans & billing",settings:"Settings"})[name];window.scrollTo(0,0)}
 document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.view)));document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>showView(b.dataset.go)));
 function openConfig(id){selectedBot=bots.find(b=>b.id===id);$("#modal-title").textContent=selectedBot.name;$("#modal-description").textContent=selectedBot.description;$("#modal").hidden=false}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-config]");if(b)openConfig(b.dataset.config)});
