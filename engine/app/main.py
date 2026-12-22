@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import os
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .providers import PROVIDERS, fetch_ohlcv, fetch_ticker, provider_status
 from .strategies import evaluate_breakout, evaluate_mean_reversion, evaluate_sma_crossover
+from . import paper
 
 app = FastAPI(
     title="JOES TradeBot Engine",
@@ -128,6 +129,121 @@ async def evaluate_breakout_strategy(request: BreakoutRequest):
         raise HTTPException(400, str(exc)) from exc
     except Exception as exc:
         raise HTTPException(502, f"Breakout evaluation could not retrieve market data: {type(exc).__name__}") from exc
+
+class PaperAccountRequest(BaseModel):
+    name: str = Field(default='Paper account', min_length=1, max_length=60)
+    starting_balance: float = Field(default=10000, ge=100, le=10000000)
+
+
+class PaperOpenPositionRequest(BaseModel):
+    provider: str = Field(pattern='^(binance|bybit)
+async def submit_order():
+    raise HTTPException(
+        423,
+        "Order execution is disabled. Broker authentication, account-level risk enforcement, test-environment validation, and explicit live-trading authorization are not yet implemented.",
+    )
+)
+    symbol: str = Field(min_length=3, max_length=32)
+    quantity: float = Field(gt=0, le=1000000000)
+    stop_loss: float = Field(gt=0)
+    take_profit: float | None = Field(default=None, gt=0)
+    client_order_id: str
+
+
+def _paper_error(exc: paper.PaperServiceError):
+    message = str(exc)
+    status = 503 if 'not configured' in message.lower() else 401 if 'sign in' in message.lower() or 'session is invalid' in message.lower() else 400
+    raise HTTPException(status, message) from exc
+
+
+async def _paper_user(authorization: str | None):
+    try:
+        return await paper.authenticate_user(authorization)
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+
+
+@app.get('/v1/paper/accounts')
+async def list_paper_accounts(authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        return await paper.rest_request('GET', 'paper_accounts', params={'select': '*', 'user_id': 'eq.' + user['id'], 'order': 'created_at.desc'})
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+
+
+@app.post('/v1/paper/accounts')
+async def create_paper_account(request: PaperAccountRequest, authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        rows = await paper.rest_request('POST', 'paper_accounts', body={'user_id': user['id'], 'name': request.name, 'starting_balance': request.starting_balance, 'cash_balance': request.starting_balance}, prefer='return=representation')
+        if not rows:
+            raise HTTPException(502, 'Paper account was not returned after creation.')
+        return rows[0]
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+
+
+@app.get('/v1/paper/accounts/{account_id}')
+async def get_paper_account(account_id: str, authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        account_id = paper.validate_uuid(account_id)
+        params = {'select': '*', 'id': 'eq.' + account_id, 'user_id': 'eq.' + user['id']}
+        accounts = await paper.rest_request('GET', 'paper_accounts', params=params)
+        if not accounts:
+            raise HTTPException(404, 'Paper account not found.')
+        positions = await paper.rest_request('GET', 'paper_positions', params={'select': '*', 'account_id': 'eq.' + account_id, 'user_id': 'eq.' + user['id'], 'order': 'opened_at.desc'})
+        trades = await paper.rest_request('GET', 'paper_trades', params={'select': '*', 'account_id': 'eq.' + account_id, 'user_id': 'eq.' + user['id'], 'order': 'created_at.desc', 'limit': '100'})
+        return {'account': accounts[0], 'positions': positions, 'trades': trades}
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+    except ValueError as exc:
+        raise HTTPException(400, 'Invalid paper account identifier.') from exc
+
+
+@app.post('/v1/paper/accounts/{account_id}/positions')
+async def open_paper_position(account_id: str, request: PaperOpenPositionRequest, authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        account_id = paper.validate_uuid(account_id)
+        client_order_id = paper.validate_uuid(request.client_order_id)
+        ticker = await fetch_ticker(request.provider, request.symbol)
+        entry_price = float(ticker.get('last') or 0)
+        if entry_price <= 0:
+            raise HTTPException(502, 'The exchange did not return a valid market price.')
+        return await paper.rpc('paper_open_position', {
+            'p_user_id': user['id'], 'p_account_id': account_id, 'p_client_order_id': client_order_id,
+            'p_provider': request.provider, 'p_symbol': request.symbol, 'p_quantity': request.quantity,
+            'p_entry_price': entry_price, 'p_stop_loss': request.stop_loss, 'p_take_profit': request.take_profit
+        })
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+    except ValueError as exc:
+        raise HTTPException(400, 'Invalid paper account or client order identifier.') from exc
+
+
+@app.post('/v1/paper/accounts/{account_id}/positions/{position_id}/close')
+async def close_paper_position(account_id: str, position_id: str, authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        account_id = paper.validate_uuid(account_id)
+        position_id = paper.validate_uuid(position_id)
+        rows = await paper.rest_request('GET', 'paper_positions', params={'select': 'provider,symbol,status', 'id': 'eq.' + position_id, 'account_id': 'eq.' + account_id, 'user_id': 'eq.' + user['id']})
+        if not rows:
+            raise HTTPException(404, 'Paper position not found.')
+        if rows[0]['status'] == 'closed':
+            return rows[0]
+        ticker = await fetch_ticker(rows[0]['provider'], rows[0]['symbol'])
+        exit_price = float(ticker.get('last') or 0)
+        if exit_price <= 0:
+            raise HTTPException(502, 'The exchange did not return a valid market price.')
+        return await paper.rpc('paper_close_position', {'p_user_id': user['id'], 'p_account_id': account_id, 'p_position_id': position_id, 'p_exit_price': exit_price})
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+    except ValueError as exc:
+        raise HTTPException(400, 'Invalid paper account or position identifier.') from exc
+
 
 
 @app.post("/v1/orders")
