@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from .providers import PROVIDERS, fetch_ohlcv, fetch_ticker, provider_status
 from .strategies import evaluate_breakout, evaluate_mean_reversion, evaluate_sma_crossover
-from . import paper
+from . import paper, exchange_connections
 
 app = FastAPI(
     title="JOES TradeBot Engine",
@@ -246,3 +246,47 @@ async def close_paper_position(account_id: str, position_id: str, authorization:
         _paper_error(exc)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+class ExchangeCredentialsRequest(BaseModel):
+    api_key: str = Field(min_length=8, max_length=512)
+    api_secret: str = Field(min_length=8, max_length=512)
+
+
+def _exchange_error(exc: exchange_connections.ExchangeConnectionError):
+    message = str(exc)
+    status = 503 if "not configured" in message.lower() else 400
+    raise HTTPException(status, message) from exc
+
+
+@app.get("/v1/exchanges")
+async def list_exchange_connections(authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        return {"connections": await exchange_connections.list_connections(user["id"])}
+    except (paper.PaperServiceError, exchange_connections.ExchangeConnectionError) as exc:
+        if isinstance(exc, paper.PaperServiceError):
+            _paper_error(exc)
+        _exchange_error(exc)
+
+
+@app.post("/v1/exchanges/{provider}/connect")
+async def connect_exchange(provider: str, request: ExchangeCredentialsRequest, authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        return await exchange_connections.save_connection(user["id"], provider, request.api_key, request.api_secret)
+    except exchange_connections.ExchangeConnectionError as exc:
+        _exchange_error(exc)
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+
+
+@app.post("/v1/exchanges/{provider}/test")
+async def test_exchange_connection(provider: str, authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        return await exchange_connections.test_connection(user["id"], provider)
+    except exchange_connections.ExchangeConnectionError as exc:
+        _exchange_error(exc)
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
