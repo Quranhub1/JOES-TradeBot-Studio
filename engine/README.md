@@ -1,6 +1,6 @@
 # JOES TradeBot Engine
 
-The API fetches public exchange candles through CCXT and evaluates three deterministic strategies. It returns research signals only and never submits orders.
+The API fetches public exchange candles through CCXT and evaluates three deterministic strategies. It also provides authenticated, database-backed paper accounts and simulated long positions. It never submits live orders.
 
 ## Current implementation
 
@@ -8,9 +8,21 @@ The API fetches public exchange candles through CCXT and evaluates three determi
 - Trend following: SMA fast/slow crossover evaluation (default 20/50).
 - Mean reversion: rolling mean and population-standard-deviation bands (default 20/2).
 - Breakout monitoring: close compared with the prior lookback high/low (default 20 candles).
-- MT5 requires a separately installed terminal-side bridge.
-- Interactive Brokers requires TWS or IB Gateway.
-- POST /v1/orders deliberately returns HTTP 423. No order is submitted.
+- Authenticated paper accounts with virtual balances, simulated long positions, manual market closes, and trade history.
+- Paper position opens enforce a mandatory stop loss, per-trade risk cap, cash availability, maximum open positions, and daily realized-loss limit in a database transaction.
+- Paper fills use the exchange's last ticker price. Spread, fees, slippage and latency are not yet modelled.
+- MT5 requires a separately installed terminal-side bridge; IBKR requires TWS or IB Gateway.
+- POST /v1/orders deliberately returns HTTP 423. No live order is submitted.
+
+## Paper trading setup
+
+Apply supabase/migrations/20261222120000_paper_trading.sql to the TradeBot Studio Supabase project. Then configure these environment variables on the Render engine service:
+
+- SUPABASE_URL
+- SUPABASE_ANON_KEY (the project's publishable key)
+- SUPABASE_SERVICE_ROLE_KEY (server-only secret; never expose it to GitHub Pages or browser code)
+
+The engine validates each user's Supabase access token against Auth and uses the server-only service role to access the paper tables. The paper tables have RLS enabled and no direct anon/authenticated grants. The service role is only used server-side.
 
 ## Endpoints
 
@@ -20,9 +32,11 @@ The API fetches public exchange candles through CCXT and evaluates three determi
 - POST /v1/strategies/sma-crossover/evaluate
 - POST /v1/strategies/mean-reversion/evaluate
 - POST /v1/strategies/breakout/evaluate
+- GET/POST /v1/paper/accounts
+- GET /v1/paper/accounts/{account_id}
+- POST /v1/paper/accounts/{account_id}/positions
+- POST /v1/paper/accounts/{account_id}/positions/{position_id}/close
 - POST /v1/orders (locked; HTTP 423)
-
-All strategy endpoints require a provider (binance or bybit), symbol and timeframe. Strategy-specific parameters are optional and have defaults in the API schema at /docs.
 
 ## Run locally
 
@@ -34,12 +48,10 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-## Security and rollout constraints
+## Safety and rollout constraints
 
-Do not put exchange API credentials in the browser, Git, logs, query strings, or this service's public environment. Per-customer credential storage must be encrypted at rest and scoped to the authenticated customer before private account endpoints are enabled. Start with read-only credentials and exchange test environments.
+Paper trading is a simulation, not a guarantee of executable prices or trading performance. Public exchange data may be delayed, incomplete, rate-limited or include a candle that has not closed. Position sizing is constrained by a mandatory stop-loss risk calculation and account-level limits; paper results do not prove a strategy is profitable.
 
-MT5 requires an installed and logged-in MetaTrader terminal. IBKR's TWS API requires TWS or IB Gateway. These are persistent gateway processes, not browser-side JavaScript integrations.
-
-Signals are rule-based indicators, not investment recommendations. Public exchange data may be delayed, incomplete, rate-limited or include a candle that has not closed. Validate strategies with a separate historical backtest and forward paper-trading process before relying on them.
+Do not put exchange API credentials in the browser, Git, logs, query strings, or this service's public environment. Private broker account access and live execution remain unavailable until per-customer credentials are encrypted and scoped, each adapter is validated, and execution safeguards are independently reviewed.
 
 Live order execution remains unavailable until each adapter has authenticated account access, instrument precision and trading-rule validation, idempotent order submission, reconciliation, kill-switch handling, and independently enforced account risk limits.
