@@ -87,6 +87,8 @@ jobs:
           node --check dist/app.js
           node --check dist/auth.js
           grep -q 'window.JOES_SUPABASE_CONFIG = Object.freeze' dist/index.html
+          grep -q 'window.JOES_ENGINE_API_URL = window.JOES_SUPABASE_CONFIG.engineApiUrl' dist/index.html
+          grep -q 'engineApiUrl' dist/index.html
           ! grep -q 'supabase-config.js' dist/index.html
 
       - name: Set up Deno
