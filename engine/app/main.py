@@ -130,19 +130,22 @@ async def evaluate_breakout_strategy(request: BreakoutRequest):
     except Exception as exc:
         raise HTTPException(502, f"Breakout evaluation could not retrieve market data: {type(exc).__name__}") from exc
 
+
+@app.post("/v1/orders")
+async def submit_order():
+    raise HTTPException(
+        423,
+        "Order execution is disabled. Broker authentication, account-level risk enforcement, test-environment validation, and explicit live-trading authorization are not yet implemented.",
+    )
+
+
 class PaperAccountRequest(BaseModel):
     name: str = Field(default='Paper account', min_length=1, max_length=60)
     starting_balance: float = Field(default=10000, ge=100, le=10000000)
 
 
 class PaperOpenPositionRequest(BaseModel):
-    provider: str = Field(pattern='^(binance|bybit)
-async def submit_order():
-    raise HTTPException(
-        423,
-        "Order execution is disabled. Broker authentication, account-level risk enforcement, test-environment validation, and explicit live-trading authorization are not yet implemented.",
-    )
-)
+    provider: str = Field(pattern='^(binance|bybit)$')
     symbol: str = Field(min_length=3, max_length=32)
     quantity: float = Field(gt=0, le=1000000000)
     stop_loss: float = Field(gt=0)
@@ -243,12 +246,3 @@ async def close_paper_position(account_id: str, position_id: str, authorization:
         _paper_error(exc)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-
-
-
-@app.post("/v1/orders")
-async def submit_order():
-    raise HTTPException(
-        423,
-        "Order execution is disabled. Broker authentication, account-level risk enforcement, test-environment validation, and explicit live-trading authorization are not yet implemented.",
-    )
