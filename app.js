@@ -172,3 +172,74 @@ pricing();deployments();renderLicenses();loadEngineStatus();
 const checkoutResult=new URLSearchParams(window.location.search).get("checkout");
 if(checkoutResult==="success")alert("Checkout returned. Your licence will appear only after the payment webhook verifies the transaction.");
 if(checkoutResult==="cancelled")alert("Checkout was cancelled. No licence was activated.");
+
+async function exchangeApi(path, options = {}) {
+ const client = supabaseClient();
+ if (!client) throw new Error("Sign in to manage exchange connections.");
+ const { data, error } = await client.auth.getSession();
+ if (error) throw error;
+ const token = data?.session?.access_token;
+ if (!token) throw new Error("Sign in to manage exchange connections.");
+ if (!engineBase) throw new Error("The trading engine is not configured.");
+ const response = await fetch(engineBase + path, {
+  ...options,
+  headers: { "Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + token, ...(options.headers || {}) }
+ });
+ const payload = await response.json().catch(() => ({}));
+ if (!response.ok) throw new Error(payload.detail || "Exchange request failed.");
+ return payload;
+}
+function exchangeStatus(message, isError = false) {
+ const node = $("#exchange-status");
+ if (node) { node.textContent = message; node.dataset.error = isError ? "true" : "false"; }
+}
+async function refreshExchangeConnections() {
+ const root = $("#exchange-connections");
+ if (!root) return;
+ if (!currentUserId) { root.textContent = "Sign in to view connected exchanges."; return; }
+ try {
+  const payload = await exchangeApi("/v1/exchanges");
+  root.replaceChildren();
+  const connections = payload.connections || [];
+  if (!connections.length) { root.textContent = "No exchange testnet connections saved."; return; }
+  for (const item of connections) {
+   const row = document.createElement("article");
+   row.className = "provider-card";
+   const name = document.createElement("b"); name.textContent = item.provider.toUpperCase();
+   const environment = document.createElement("span"); environment.textContent = item.testnet ? "Environment: TESTNET" : "Environment unavailable";
+   const state = document.createElement("span"); state.textContent = item.enabled ? "Live status: enabled" : "Live status: disabled";
+   row.append(name, environment, state); root.append(row);
+  }
+  exchangeStatus("Exchange connections loaded. Live trading remains disabled.");
+ } catch (error) { exchangeStatus(error.message, true); }
+}
+$("#exchange-connect-form")?.addEventListener("submit", async event => {
+ event.preventDefault();
+ const button = $("#exchange-connect-button");
+ const provider = $("#exchange-provider").value;
+ const api_key = $("#exchange-api-key").value.trim();
+ const api_secret = $("#exchange-api-secret").value.trim();
+ button.disabled = true; exchangeStatus("Encrypting and saving testnet credentials…");
+ try {
+  await exchangeApi("/v1/exchanges/" + encodeURIComponent(provider) + "/connect", { method: "POST", body: JSON.stringify({ api_key, api_secret }) });
+  $("#exchange-api-key").value = ""; $("#exchange-api-secret").value = "";
+  exchangeStatus(provider.toUpperCase() + " testnet credentials saved encrypted. Test the connection next.");
+  await refreshExchangeConnections();
+ } catch (error) { exchangeStatus(error.message, true); }
+ finally { button.disabled = false; }
+});
+$("#exchange-test-button")?.addEventListener("click", async () => {
+ const button = $("#exchange-test-button");
+ const provider = $("#exchange-provider").value;
+ button.disabled = true; exchangeStatus("Authenticating against " + provider.toUpperCase() + " testnet…");
+ try {
+  const result = await exchangeApi("/v1/exchanges/" + encodeURIComponent(provider) + "/test", { method: "POST", body: "{}" });
+  exchangeStatus(result.provider.toUpperCase() + " testnet authentication successful. " + result.assets_returned + " balance assets returned. Live orders remain disabled.");
+ } catch (error) { exchangeStatus(error.message, true); }
+ finally { button.disabled = false; }
+});
+$("#exchange-refresh-button")?.addEventListener("click", refreshExchangeConnections);
+window.addEventListener("joes-auth-state", event => {
+ if (event.detail?.user) refreshExchangeConnections();
+ else { const root = $("#exchange-connections"); if (root) root.textContent = "Sign in to view connected exchanges."; exchangeStatus("Sign in to manage exchange connections."); }
+});
