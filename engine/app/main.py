@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from .providers import PROVIDERS, fetch_ohlcv, fetch_ticker, provider_status
 from .strategies import evaluate_breakout, evaluate_mean_reversion, evaluate_sma_crossover
-from . import paper, exchange_connections
+from . import paper, exchange_connections, exchange_execution
 
 app = FastAPI(
     title="JOES TradeBot Engine",
@@ -131,12 +131,59 @@ async def evaluate_breakout_strategy(request: BreakoutRequest):
         raise HTTPException(502, f"Breakout evaluation could not retrieve market data: {type(exc).__name__}") from exc
 
 
+class OrderRequest(BaseModel):
+    provider: str = Field(pattern="^(binance|bybit)$")
+    symbol: str = Field(min_length=3, max_length=32)
+    side: str = Field(pattern="^(buy|sell)$")
+    order_type: str = Field(default="limit", pattern="^limit$")
+    quantity: float = Field(gt=0, le=1000000000)
+    price: float = Field(gt=0)
+    client_order_id: str = Field(min_length=32, max_length=36)
+    environment: str = Field(default="testnet", pattern="^(testnet|live)$")
+
+
+def _execution_error(exc: exchange_execution.ExecutionError):
+    message = str(exc)
+    status = 503 if "not configured" in message.lower() else 400
+    raise HTTPException(status, message) from exc
+
+
 @app.post("/v1/orders")
-async def submit_order():
-    raise HTTPException(
-        423,
-        "Order execution is disabled. Broker authentication, account-level risk enforcement, test-environment validation, and explicit live-trading authorization are not yet implemented.",
-    )
+async def submit_order(request: OrderRequest, authorization: str | None = Header(default=None)):
+    if request.environment == "live":
+        raise HTTPException(423, "Live execution remains locked until live-account authorization, enforced protective orders, reconciliation, and kill-switch validation are complete. Testnet execution is available.")
+    user = await _paper_user(authorization)
+    try:
+        return await exchange_execution.submit_testnet_order(
+            user["id"], request.provider, request.symbol, request.side,
+            request.quantity, request.price, request.client_order_id,
+        )
+    except exchange_execution.ExecutionError as exc:
+        _execution_error(exc)
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+
+
+@app.get("/v1/orders/{provider}/{order_id}")
+async def get_order(provider: str, order_id: str, authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        return await exchange_execution.get_testnet_order(user["id"], provider, order_id)
+    except exchange_execution.ExecutionError as exc:
+        _execution_error(exc)
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
+
+
+@app.delete("/v1/orders/{provider}/{order_id}")
+async def cancel_order(provider: str, order_id: str, symbol: str = Query(min_length=3, max_length=32), authorization: str | None = Header(default=None)):
+    user = await _paper_user(authorization)
+    try:
+        return await exchange_execution.cancel_testnet_order(user["id"], provider, symbol, order_id)
+    except exchange_execution.ExecutionError as exc:
+        _execution_error(exc)
+    except paper.PaperServiceError as exc:
+        _paper_error(exc)
 
 
 class PaperAccountRequest(BaseModel):
