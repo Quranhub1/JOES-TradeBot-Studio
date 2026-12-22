@@ -45,12 +45,18 @@ async function requestMarketData(){
  }catch(error){result.textContent="Market-data request failed: "+error.message;}
 }
 async function evaluateLiveStrategy(){
- const provider=$("#market-provider").value,symbol=$("#market-symbol").value.trim(),timeframe=$("#market-timeframe").value,result=$("#market-result");
+ const provider=$("#market-provider").value,symbol=$("#market-symbol").value.trim(),timeframe=$("#market-timeframe").value,strategy=$("#market-strategy").value,result=$("#market-result");
  if(!symbol){setEngineMessage("Enter a market symbol.");return;}
  if(!engineBase){setEngineMessage("Engine is not deployed or configured. No signal has been fabricated.");return;}
- result.textContent="Fetching real exchange candles and evaluating SMA 20/50…";
+ const definitions={
+  trend:{path:"sma-crossover",body:{fast_period:20,slow_period:50},description:"SMA 20/50 trend"},
+  mean:{path:"mean-reversion",body:{period:20,deviations:2},description:"Bollinger 20/2 mean reversion"},
+  breakout:{path:"breakout",body:{lookback_period:20},description:"20-candle range breakout"}
+ };
+ const selected=definitions[strategy]||definitions.trend;
+ result.textContent="Fetching real exchange candles and evaluating "+selected.description+"…";
  try{
-  const response=await fetch(engineBase+"/v1/strategies/sma-crossover/evaluate",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({provider,symbol,timeframe,fast_period:20,slow_period:50})});
+  const response=await fetch(engineBase+"/v1/strategies/"+selected.path+"/evaluate",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({provider,symbol,timeframe,...selected.body})});
   const data=await response.json();if(!response.ok)throw new Error(data.detail||"Strategy evaluation failed.");
   result.textContent=JSON.stringify(data,null,2);
  }catch(error){result.textContent="Strategy evaluation failed: "+error.message;}
