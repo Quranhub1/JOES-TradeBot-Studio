@@ -1,5 +1,5 @@
 const bots=[{id:"trend",name:"Trend Following",level:"BEGINNER",symbol:"↗",description:"Rule-based trend signals with configurable moving-average periods."},{id:"mean",name:"Mean Reversion",level:"INTERMEDIATE",symbol:"⌁",description:"Identifies potential price deviations around a statistical baseline."},{id:"breakout",name:"Breakout Monitor",level:"ADVANCED",symbol:"⟁",description:"Monitors defined price ranges and flags potential breakout conditions."}];
-let selectedBot=null,billing="monthly",currentUserId=null,customerDeployments=[],customerLicenses=[],syncGeneration=0;const $=s=>document.querySelector(s);
+let selectedBot=null,billing="monthly",currentUserId=null,customerDeployments=[],customerLicenses=[],syncGeneration=0,paperAccountId=null;const $=s=>document.querySelector(s);
 const supabaseClient=()=>window.JOES_SUPABASE_CLIENT||null;
 
 const engineBase=(window.JOES_ENGINE_API_URL||"").replace(/\/$/,"");
