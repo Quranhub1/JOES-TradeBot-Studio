@@ -9,7 +9,7 @@ The API fetches public exchange candles through CCXT and evaluates three determi
 - Mean reversion: rolling mean and population-standard-deviation bands (default 20/2).
 - Breakout monitoring: close compared with the prior lookback high/low (default 20 candles).
 - Authenticated paper accounts with virtual balances, simulated long positions, manual market closes, and trade history.
-- Paper position opens enforce a mandatory stop loss, per-trade risk cap, cash availability, maximum open positions, and daily realized-loss limit in a database transaction.
+- Paper position opens require a stop-loss level and enforce a per-trade risk cap, cash availability, maximum open positions, and daily realized-loss limit in an atomic database transaction. Stop-loss and take-profit levels are recorded but are not automatically monitored or triggered yet.
 - Paper fills use the exchange's last ticker price. Spread, fees, slippage and latency are not yet modelled.
 - MT5 requires a separately installed terminal-side bridge; IBKR requires TWS or IB Gateway.
 - POST /v1/orders deliberately returns HTTP 423. No live order is submitted.
